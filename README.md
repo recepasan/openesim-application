@@ -14,6 +14,19 @@ and [esimcard.com](https://esimcard.com) (unlimited tiers).
 > 🇹🇷 Türkçe kurulum/dağıtım rehberleri: **[SETUP.md](./SETUP.md)** ve
 > **[DEPLOY.md](./DEPLOY.md)**.
 
+> ⚠️ **Status:** browsing, theming and catalog aggregation work end-to-end.
+> The **purchase → provisioning flow (Stripe checkout → eSIM allocation) has
+> not been tested end-to-end yet** — treat it as work-in-progress and verify
+> with Stripe test mode before relying on it.
+
+## Screenshots
+
+| Discover | Plans | Package detail |
+|:---:|:---:|:---:|
+| ![Discover](docs/screenshots/home.PNG) | ![Plans](docs/screenshots/country.PNG) | ![Package detail](docs/screenshots/package_info.PNG) |
+
+<sub>Midnight + light themes (system-aware) · filter/sort sheets · iOS-style frosted-glass nav.</sub>
+
 ## Layout
 
 ```

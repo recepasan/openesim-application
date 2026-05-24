@@ -49,3 +49,6 @@ backend/prisma/migrations/dev.db*
 
 # Local Caddy config (use Caddyfile.example as template)
 /Caddyfile
+
+# CI workflow staged for manual add (needs token workflow scope)
+.ci-pending/
