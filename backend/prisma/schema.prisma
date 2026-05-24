@@ -1,0 +1,201 @@
+generator client {
+  provider      = "prisma-client-js"
+  // native        = whichever the build host is (laptop / x86 CI)
+  // linux-musl-openssl-3.0.x          = Alpine 3.20+ on x86_64 (Hetzner CX, DO, etc.)
+  // linux-musl-arm64-openssl-3.0.x    = Alpine 3.20+ on ARM64 (Hetzner CAX, Oracle Ampere, Raspberry Pi)
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "linux-musl-arm64-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ===== Users & auth =====
+
+model User {
+  id              String    @id @default(uuid())
+  email           String    @unique
+  passwordHash    String
+  emailVerifiedAt DateTime?
+  locale          String    @default("tr")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  refreshTokens RefreshToken[]
+  orders        Order[]
+  esims         Esim[]
+  devices       Device[]
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+}
+
+model PasswordResetToken {
+  id         String    @id @default(uuid())
+  userId     String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+model Device {
+  id        String   @id @default(uuid())
+  userId    String
+  fcmToken  String   @unique
+  platform  String   // "ios" | "android"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ===== Orders & payments =====
+
+enum OrderStatus {
+  CREATED       // user submitted; awaiting Stripe payment confirmation
+  PAID          // Stripe payment_intent.succeeded received
+  PROVISIONED   // eSIM allocated by provider, ICCID stored
+  FAILED
+  REFUNDED
+}
+
+model Order {
+  id                    String      @id @default(uuid())
+  userId                String
+  transactionId         String      @unique // UUIDv4, eSIM Access idempotency key
+  providerOrderNo       String?     // returned by eSIM Access (e.g. B26042217160011)
+  stripePaymentIntentId String?     @unique
+  amountCents           Int
+  currency              String      @default("usd")
+  status                OrderStatus @default(CREATED)
+  createdAt             DateTime    @default(now())
+  paidAt                DateTime?
+  provisionedAt         DateTime?
+  failedReason          String?
+
+  user  User        @relation(fields: [userId], references: [id])
+  items OrderItem[]
+  esims Esim[]
+
+  @@index([userId])
+  @@index([providerOrderNo])
+}
+
+model OrderItem {
+  id             String  @id @default(uuid())
+  orderId        String
+  packageCode    String
+  slug           String?
+  packageName    String
+  count          Int     @default(1)
+  unitPriceCents Int
+  periodNum      Int?    // for day-pass plans
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+// ===== eSIMs =====
+
+model Esim {
+  id              String    @id @default(uuid())
+  userId          String
+  orderId         String
+  iccid           String    @unique
+  esimTranNo      String    @unique
+  activationCode  String    // "LPA:1$smdp$matchingId"
+  qrCodeUrl       String
+  shortUrl        String?
+  esimStatus      String    // IN_USE, USED_UP, USED_EXPIRED, UNUSED_EXPIRED, CANCEL, REVOKED, SUSPENDED, GOT_RESOURCE
+  smdpStatus      String    // RELEASED, DOWNLOAD, INSTALLATION, ENABLED, DISABLED, DELETED
+  totalVolume     BigInt    // bytes
+  orderUsage      BigInt    @default(0)
+  remainVolume    BigInt?
+  totalDuration   Int?
+  durationUnit    String?   // "DAY"
+  expiredTime     DateTime?
+  apn             String?
+  packageListJson Json?
+  lastUsageUpdate DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user   User    @relation(fields: [userId], references: [id])
+  order  Order   @relation(fields: [orderId], references: [id])
+  topUps TopUp[]
+
+  @@index([userId])
+  @@index([orderId])
+  @@index([esimStatus])
+}
+
+// ===== Top-ups =====
+
+enum TopUpStatus {
+  CREATED
+  PAID
+  PROVISIONED
+  FAILED
+  REFUNDED
+}
+
+model TopUp {
+  id                    String      @id @default(uuid())
+  esimId                String
+  transactionId         String      @unique
+  providerOrderNo       String?
+  stripePaymentIntentId String?     @unique
+  packageCode           String
+  slug                  String?
+  amountCents           Int
+  currency              String      @default("usd")
+  status                TopUpStatus @default(CREATED)
+  createdAt             DateTime    @default(now())
+  paidAt                DateTime?
+  provisionedAt         DateTime?
+  failedReason          String?
+
+  esim Esim @relation(fields: [esimId], references: [id], onDelete: Cascade)
+
+  @@index([esimId])
+}
+
+// ===== Webhook event log (dedup) =====
+
+model WebhookEvent {
+  id          String    @id @default(uuid())
+  source      String    // "esimaccess" | "stripe"
+  notifyId    String    @unique // eSIM Access notifyId / Stripe event id
+  notifyType  String
+  payload     Json
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  error       String?
+
+  @@index([notifyType])
+}

@@ -1,0 +1,112 @@
+# Production stack: Postgres + Redis + Backend + Caddy (auto TLS).
+#
+# Usage:
+#   cp .env.example .env  &&  edit  &&  cp Caddyfile.example Caddyfile && edit
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Caddy obtains and renews Let's Encrypt certificates automatically as long as:
+#   - your domain A/AAAA record points to this server's public IP
+#   - ports 80 and 443 are open
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: esim-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-esim}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-esim}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-esim} -d ${POSTGRES_DB:-esim}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Postgres should not be reachable from the internet — bind to localhost only
+    # if you ever need to expose it for psql; otherwise keep it on the internal
+    # network only (no `ports:` block).
+
+  redis:
+    image: redis:7-alpine
+    container_name: esim-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: esim-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-esim}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-esim}?schema=public
+      REDIS_URL: redis://redis:6379
+      APP_BASE_URL: ${APP_BASE_URL}
+      ESIMACCESS_BASE_URL: ${ESIMACCESS_BASE_URL:-https://api.esimaccess.com}
+      ESIMACCESS_ACCESS_CODE: ${ESIMACCESS_ACCESS_CODE}
+      ESIMACCESS_WEBHOOK_IP_ALLOWLIST: ${ESIMACCESS_WEBHOOK_IP_ALLOWLIST}
+      ESIMCARD_BASE_URL: ${ESIMCARD_BASE_URL:-https://portal.esimcard.com/api/developer/reseller}
+      ESIMCARD_API_TOKEN: ${ESIMCARD_API_TOKEN}
+      # Set to "true" only when you actually want the backend to re-register
+      # the webhook URL with the provider at boot. Normally you register once
+      # in the eSIM Access dashboard and leave this off.
+      ESIMACCESS_REGISTER_WEBHOOK: ${ESIMACCESS_REGISTER_WEBHOOK:-false}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-30d}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY}
+      FCM_SERVICE_ACCOUNT_PATH: /run/secrets/fcm/fcm-service-account.json
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+      SMTP_FROM: ${SMTP_FROM}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PRICE_MARGIN: ${PRICE_MARGIN:-1.5}
+      PRICE_FLAT_USD: ${PRICE_FLAT_USD:-0}
+    volumes:
+      # Mount the FCM service account read-only if present. The path is also
+      # set via FCM_SERVICE_ACCOUNT_PATH above; if the file doesn't exist push
+      # is silently disabled.
+      - ./secrets/fcm:/run/secrets/fcm:ro
+    # Backend is reached only via Caddy — do not publish ports.
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: esim-caddy
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data       # certificates, ACME state
+      - caddy_config:/config
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:
