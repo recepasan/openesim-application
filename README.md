@@ -3,9 +3,10 @@
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./LICENSE)
 
-A self-hostable eSIM storefront: browse data plans by country/region, pay with
-Stripe, and get an installable eSIM (QR + LPA) in seconds. Monorepo with a
-NestJS backend and a Flutter app (Android + iOS).
+Rova is a self-hosted eSIM storefront for Android and iOS. Travelers can
+compare plans, estimate data needs for a trip, pay with Stripe and install
+their eSIM using a QR code or manual activation details. The Flutter app
+connects to a NestJS API.
 
 Plans are sourced from two providers and merged transparently:
 [eSIM Access](https://docs.esimaccess.com) (country/regional fixed-data plans)
@@ -21,18 +22,39 @@ and [esimcard.com](https://esimcard.com) (unlimited tiers).
 
 ## Screenshots
 
-| Discover | Plans | Package detail |
-|:---:|:---:|:---:|
-| ![Discover](docs/screenshots/home.PNG) | ![Plans](docs/screenshots/country.PNG) | ![Package detail](docs/screenshots/package_info.PNG) |
+These screens come from the [Flutter app](./mobile/README.md) in Turkish.
+Prices, plans and usage are sample data. Expand **Dark theme** to compare.
 
-<sub>Midnight + light themes (system-aware) · filter/sort sheets · iOS-style frosted-glass nav.</sub>
+| Discover | Choose a plan | My eSIMs |
+|:---:|:---:|:---:|
+| ![Discover](docs/screenshots/home.PNG) | ![Choose a plan](docs/screenshots/country.PNG) | ![My eSIMs](docs/screenshots/esim.PNG) |
+
+[Data estimator](docs/screenshots/estimate.PNG) · [Plan details](docs/screenshots/package_info.PNG)
+
+<details>
+<summary>Dark theme</summary>
+
+| Discover | Choose a plan | My eSIMs |
+|:---:|:---:|:---:|
+| ![Discover](docs/screenshots/home-dark.PNG) | ![Choose a plan](docs/screenshots/country-dark.PNG) | ![My eSIMs](docs/screenshots/esim-dark.PNG) |
+
+[Data estimator](docs/screenshots/estimate-dark.PNG) · [Plan details](docs/screenshots/package_info-dark.PNG)
+
+</details>
+
+## Using Rova
+
+- **Discover** — Search by country, region or supported city. Filter plans by data allowance or duration and sort by price, data or validity.
+- **How much data?** — Choose a trip length and usage level. The app estimates consumption and suggests the lowest-priced eligible plan from the destination’s catalog.
+- **My eSIMs** — Check remaining data and validity, open installation instructions, review orders or add data to an eligible eSIM.
+- **Profile** — Switch between Turkish and English or choose a light, dark or system theme.
 
 ## Layout
 
 ```
 backend/   NestJS API (TypeScript, Prisma, PostgreSQL, Redis/BullMQ)
 mobile/    Flutter app (Android + iOS)
-docs/      api-postman.json — eSIM Access Postman collection
+docs/      Flutter screenshots and the eSIM Access Postman collection
 ```
 
 ## Quick start (local)
@@ -47,7 +69,6 @@ npm run prisma:migrate -- --name init
 npm run start:dev           # http://localhost:3000/health  ·  docs at /docs
 
 cd ../mobile
-flutter create --platforms=android,ios --org com.example.esim .
 flutter pub get
 flutter run \
   --dart-define=API_BASE_URL=http://10.0.2.2:3000 \
@@ -57,6 +78,12 @@ flutter run \
 Full walkthroughs: **[SETUP.md](./SETUP.md)** (local dev, ngrok, iOS/Android,
 end-to-end test) and **[DEPLOY.md](./DEPLOY.md)** (Linux VPS via Docker + Caddy
 with automatic HTTPS — `cp Caddyfile.example Caddyfile` first).
+
+## Order tracking and testing
+
+Open **My eSIMs → My orders** to review a purchase.
+
+Run `flutter test` in `mobile/` to check the Flutter app with local fixtures.
 
 ## Architecture notes
 
@@ -72,8 +99,8 @@ with automatic HTTPS — `cp Caddyfile.example Caddyfile` first).
 - **Dual provider catalog** — `/packages?country=XX` merges eSIM Access plans
   (FUP-throttled SKUs filtered out) with esimcard unlimited plans, normalized
   to one wire shape.
-- **Theming** — Flutter app ships dark + light themes (system-aware) with an
-  iOS-style frosted-glass nav bar.
+- **Mobile navigation** — Discover, My eSIMs and Profile each keep their own
+  navigation stack when users switch tabs.
 
 ## Configuration
 

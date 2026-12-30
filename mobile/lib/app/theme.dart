@@ -19,9 +19,9 @@ class AppThemeMode {
 // ─── Brand (universal, const) ──────────────────────────────────────────────
 
 class AppBrand {
-  static const auroraStart = Color(0xFF2B8A7E); // muted teal
-  static const auroraMid = Color(0xFF477F8F); // blue slate
-  static const auroraEnd = Color(0xFF58708E); // steel
+  static const auroraStart = Color(0xFF235BFA);
+  static const auroraMid = Color(0xFF2258F6);
+  static const auroraEnd = Color(0xFF3369FF);
 
   static const success = Color(0xFF2F9B69);
   static const warning = Color(0xFFD89B35);
@@ -61,34 +61,34 @@ class _Palette {
   final Brightness brightness;
 
   static const dark = _Palette(
-    bg: Color(0xFF090E11),
-    surface: Color(0xFF11181D),
-    surfaceHigh: Color(0xFF192329),
-    surfaceMuted: Color(0xFF0D1317),
+    bg: Color(0xFF151C2B),
+    surface: Color(0xFF151C2B),
+    surfaceHigh: Color(0xFF202A3E),
+    surfaceMuted: Color(0xFF151C2B),
     // Translucent fill for liquid-glass surfaces — combined with a
     // BackdropFilter blur, ~40% opacity lets the canvas + content
     // behind bleed through for the iOS-style frosted glass effect.
-    surfaceGlass: Color(0x73151D22),
-    stroke: Color(0xFF233038),
-    strokeStrong: Color(0xFF34434D),
-    ink: Color(0xFFF4F1EA),
-    ink2: Color(0xFFB5BBB9),
-    ink3: Color(0xFF788581),
+    surfaceGlass: Color(0x73202A3E),
+    stroke: Color(0xFF2B3549),
+    strokeStrong: Color(0xFF394660),
+    ink: Color(0xFFF5F7FF),
+    ink2: Color(0xFFB5BDD1),
+    ink3: Color(0xFFA4AFC6),
     inkInverse: Color(0xFF081012),
     brightness: Brightness.dark,
   );
 
   static const light = _Palette(
-    bg: Color(0xFFF7F6F2),
+    bg: Color(0xFFFFFFFF),
     surface: Color(0xFFFFFFFF),
-    surfaceHigh: Color(0xFFF0F2EE),
+    surfaceHigh: Color(0xFFF3F5F9),
     surfaceMuted: Color(0xFFFFFFFF),
     surfaceGlass: Color(0xB8FFFFFF),
-    stroke: Color(0xFFDDE3DD),
-    strokeStrong: Color(0xFFC2CCC5),
-    ink: Color(0xFF172026),
-    ink2: Color(0xFF4D5B5E),
-    ink3: Color(0xFF828E8B),
+    stroke: Color(0xFFE7EAF0),
+    strokeStrong: Color(0xFFCBD4E1),
+    ink: Color(0xFF111926),
+    ink2: Color(0xFF536177),
+    ink3: Color(0xFF677387),
     inkInverse: Color(0xFFFFFFFF),
     brightness: Brightness.light,
   );
@@ -164,12 +164,12 @@ class AppGradients {
   static const auroraSoft = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0x242B8A7E), Color(0x1A58708E)],
+    colors: [Color(0x24235BFA), Color(0x1A3369FF)],
   );
   static const heroGlow = RadialGradient(
     center: Alignment(-0.65, -0.95),
     radius: 1.15,
-    colors: [Color(0x242B8A7E), Color(0x00090E11)],
+    colors: [Color(0x24235BFA), Color(0x00151C2B)],
   );
 }
 
@@ -196,7 +196,9 @@ ThemeData _buildTheme(_Palette p) {
     seedColor: AppBrand.auroraStart,
     brightness: brightness,
   ).copyWith(
-    primary: AppBrand.auroraStart,
+    primary: brightness == Brightness.dark
+        ? const Color(0xFF80A4FF)
+        : AppBrand.auroraStart,
     secondary: AppBrand.auroraEnd,
     surface: p.surface,
     surfaceContainerHighest: p.surfaceHigh,
@@ -209,6 +211,7 @@ ThemeData _buildTheme(_Palette p) {
 
   final base = ThemeData(
     useMaterial3: true,
+    fontFamily: 'Jakarta',
     colorScheme: scheme,
     scaffoldBackgroundColor: p.bg,
     brightness: brightness,
@@ -271,11 +274,12 @@ ThemeData _buildTheme(_Palette p) {
           titleMedium: TextStyle(
               fontWeight: FontWeight.w700, fontSize: 15, color: p.ink),
           bodyLarge: TextStyle(fontSize: 16, height: 1.5, color: p.ink),
-          bodyMedium: TextStyle(fontSize: 14, height: 1.5, color: p.ink2),
+          bodyMedium: TextStyle(fontSize: 14, height: 1.5, color: p.ink),
           bodySmall: TextStyle(fontSize: 12, color: p.ink3, height: 1.4),
           labelLarge:
               const TextStyle(fontWeight: FontWeight.w600, letterSpacing: 0.2),
-        ),
+        )
+        .apply(fontFamily: 'Jakarta'),
     appBarTheme: AppBarTheme(
       backgroundColor: p.bg,
       foregroundColor: p.ink,
@@ -285,6 +289,7 @@ ThemeData _buildTheme(_Palette p) {
       surfaceTintColor: Colors.transparent,
       systemOverlayStyle: overlayStyle,
       titleTextStyle: TextStyle(
+        fontFamily: 'Jakarta',
         color: p.ink,
         fontWeight: FontWeight.w700,
         fontSize: 17,
@@ -336,7 +341,10 @@ ThemeData _buildTheme(_Palette p) {
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadii.md)),
         textStyle: const TextStyle(
-            fontWeight: FontWeight.w700, fontSize: 15, letterSpacing: 0.2),
+            fontFamily: 'Jakarta',
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+            letterSpacing: 0.2),
         elevation: 0,
       ),
     ),
@@ -347,13 +355,15 @@ ThemeData _buildTheme(_Palette p) {
         side: BorderSide(color: p.strokeStrong, width: 1.2),
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadii.md)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+        textStyle: const TextStyle(
+            fontFamily: 'Jakarta', fontWeight: FontWeight.w700, fontSize: 15),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: AppBrand.auroraEnd,
-        textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        foregroundColor: scheme.primary,
+        textStyle:
+            const TextStyle(fontFamily: 'Jakarta', fontWeight: FontWeight.w600),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(

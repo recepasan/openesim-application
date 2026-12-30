@@ -24,12 +24,8 @@ class ProfileScreen extends ConsumerWidget {
             title: 'errors.load_failed'.tr(),
             subtitle: e.toString(),
           ),
-          // Bottom padding leaves clearance for the floating glass bar
-          // (extendBody = true in AppShell). 28 alone left the last row
-          // partially hidden behind the bar; ~120 covers bar height +
-          // safe-area margin.
           data: (u) => ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
             children: [
               _Header(email: u.email, emailVerified: u.emailVerified),
               const SizedBox(height: 28),

@@ -9,6 +9,7 @@ import '../features/auth/register_screen.dart';
 import '../features/catalog/country_screen.dart';
 import '../features/catalog/package_detail_screen.dart';
 import '../features/checkout/checkout_screen.dart';
+import '../features/checkout/orders_screen.dart';
 import '../features/esim/esim_detail_screen.dart';
 import '../features/esim/esims_list_screen.dart';
 import '../features/home/home_screen.dart';
@@ -63,12 +64,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                   ),
                   GoRoute(
                     path: 'package/:slug',
-                    builder: (_, s) => PackageDetailScreen(slug: s.pathParameters['slug']!),
+                    builder: (_, s) =>
+                        PackageDetailScreen(slug: s.pathParameters['slug']!),
                   ),
                   GoRoute(
                     path: 'checkout/:slug',
                     parentNavigatorKey: _rootKey,
-                    builder: (_, s) => CheckoutScreen(slug: s.pathParameters['slug']!),
+                    builder: (_, s) =>
+                        CheckoutScreen(slug: s.pathParameters['slug']!),
                   ),
                 ],
               ),
@@ -83,8 +86,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (_, __) => const EsimsListScreen(),
                 routes: [
                   GoRoute(
+                    path: 'orders',
+                    parentNavigatorKey: _rootKey,
+                    builder: (_, __) => const OrdersScreen(),
+                  ),
+                  GoRoute(
                     path: ':id',
-                    builder: (_, s) => EsimDetailScreen(id: s.pathParameters['id']!),
+                    builder: (_, s) =>
+                        EsimDetailScreen(id: s.pathParameters['id']!),
                     routes: [
                       GoRoute(
                         path: 'topup',
@@ -103,7 +112,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             navigatorKey: _profileKey,
             routes: [
-              GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
+              GoRoute(
+                  path: '/profile', builder: (_, __) => const ProfileScreen()),
             ],
           ),
         ],

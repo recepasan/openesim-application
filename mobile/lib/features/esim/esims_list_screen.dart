@@ -19,10 +19,27 @@ class EsimsListScreen extends ConsumerWidget {
       body: SafeArea(
         child: Column(
           children: [
-            PageHeader(
-              title: 'esims.title'.tr(),
-              subtitle: 'esims.subtitle'.tr(),
-            ),
+            Padding(
+                padding: const EdgeInsets.fromLTRB(22, 18, 16, 20),
+                child: Row(children: [
+                  Expanded(
+                      child: Text('esims.title'.tr(),
+                          style: const TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -1.4))),
+                  IconButton(
+                      onPressed: () => context.push('/esims/orders'),
+                      tooltip: 'orders.title'.tr(),
+                      icon: const Icon(Icons.receipt_long_outlined)),
+                  IconButton.filledTonal(
+                      onPressed: () => context.go('/'),
+                      tooltip: 'esims.browse_plans'.tr(),
+                      style: IconButton.styleFrom(
+                          backgroundColor: AppColors.surfaceHigh,
+                          foregroundColor: AppColors.ink),
+                      icon: const Icon(Icons.add))
+                ])),
             Expanded(
               child: esimsAsync.when(
                 loading: () => const CenteredLoader(),
@@ -51,9 +68,8 @@ class EsimsListScreen extends ConsumerWidget {
                         color: AppColors.auroraEnd,
                         backgroundColor: AppColors.surface,
                         child: ListView.separated(
-                          // Last eSIM card would otherwise sit under the
-                          // floating glass nav (extendBody on AppShell).
-                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
                           itemCount: list.length,
                           separatorBuilder: (_, __) =>
                               const SizedBox(height: 14),
@@ -121,178 +137,230 @@ class _EsimCard extends StatelessWidget {
     }
   }
 
+  String amount(BigInt bytes) {
+    final mb = bytes.toDouble() / 1048576;
+    final gb = mb >= 1024;
+    final value = gb ? mb / 1024 : mb;
+    return '${value.toStringAsFixed(gb ? 2 : 1).replaceFirst(RegExp(r'\.?0+$'), '')} ${gb ? 'GB' : 'MB'}';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final percent = esim.usagePercent;
-    final days = esim.daysLeft;
     final meta = _statusMeta();
-    final isActive = esim.esimStatus == 'IN_USE';
-
-    return SoftCard(
-      onTap: () => context.push('/esims/${esim.id}'),
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          // SIM-card style header with the activation strip on top.
-          Container(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-            decoration: BoxDecoration(
-              borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(AppRadii.lg)),
-              gradient: isActive
-                  ? const LinearGradient(
+    final total = esim.totalVolume;
+    final days = esim.daysLeft;
+    final left = total > BigInt.zero
+        ? (esim.remainVolume ?? (total - esim.orderUsage))
+            .toInt()
+            .clamp(0, total.toInt())
+        : null;
+    final topUp = esim.provider != 'ESIMCARD' &&
+        ['IN_USE', 'USED_UP'].contains(esim.esimStatus);
+    final path = '/esims/${esim.id}';
+    void open() => context.push(path);
+    final id = esim.iccid;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Material(
+          borderRadius: BorderRadius.circular(24),
+          clipBehavior: Clip.antiAlias,
+          child: Ink(
+              decoration: const BoxDecoration(
+                  gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [Color(0xFF1A2238), Color(0xFF131A2C)],
-                    )
-                  : null,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    gradient: AppGradients.auroraSoft,
-                    borderRadius: BorderRadius.circular(AppRadii.sm),
-                    border: Border.all(color: AppColors.stroke),
-                  ),
-                  alignment: Alignment.center,
-                  child: const SimChipArtwork(size: 32),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'esims.iccid_short'.tr(args: [
-                          esim.iccid.substring(esim.iccid.length - 8)
-                        ]),
-                        style: TextStyle(
-                          color: AppColors.ink,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                          fontFamily: 'monospace',
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      _StatusBadge(
-                          color: meta.color,
-                          label: meta.label,
-                          icon: meta.icon),
-                    ],
-                  ),
-                ),
-                Icon(Icons.chevron_right, color: AppColors.ink3),
-              ],
-            ),
-          ),
-          Divider(height: 1, color: AppColors.stroke.withValues(alpha: 0.6)),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      '${(percent * 100).toStringAsFixed(0)}%',
-                      style: TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        'used',
-                        style: TextStyle(
-                            color: AppColors.ink3,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.2),
-                      ),
-                    ),
-                    const Spacer(),
-                    if (days != null) ...[
-                      Icon(Icons.schedule,
-                          size: 13, color: AppColors.ink3),
-                      const SizedBox(width: 4),
-                      Text(
-                        'esim.days_left'.tr(args: [days.toString()]),
-                        style: TextStyle(
-                            color: AppColors.ink2,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 10),
-                UsageBar(
-                  value: percent,
-                  gradient: percent > 0.85
-                      ? const LinearGradient(
-                          colors: [AppColors.danger, AppColors.warning])
-                      : null,
-                ),
-              ],
-            ),
-          ),
+                      colors: [
+                    Color(0xff101e58),
+                    Color(0xff143896),
+                    Color(0xff285eff)
+                  ])),
+              child: InkWell(
+                  onTap: open,
+                  child: CustomPaint(
+                      painter: const _Waves(),
+                      child: DefaultTextStyle(
+                          style: const TextStyle(
+                              fontFamily: 'Jakarta',
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600),
+                          child: Padding(
+                              padding: const EdgeInsets.all(21),
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(children: [
+                                      const Icon(Icons.sim_card_outlined,
+                                          color: Colors.white, size: 28),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                          flex: 3,
+                                          child: FittedBox(
+                                              alignment: Alignment.centerLeft,
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                  'esims.iccid_short'.tr(args: [
+                                                    id.length > 8
+                                                        ? id.substring(
+                                                            id.length - 8)
+                                                        : id
+                                                  ]),
+                                                  style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      fontSize: 15)))),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                          flex: 2,
+                                          fit: FlexFit.tight,
+                                          child: Align(
+                                              alignment: Alignment.centerRight,
+                                              child: Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                      horizontal: 9,
+                                                      vertical: 6),
+                                                  decoration: BoxDecoration(
+                                                      color: const Color(
+                                                          0x88132050),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              16)),
+                                                  child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Icon(meta.icon,
+                                                            color: esim.esimStatus ==
+                                                                    'IN_USE'
+                                                                ? Colors
+                                                                    .greenAccent
+                                                                : Colors.white,
+                                                            size: 14),
+                                                        const SizedBox(
+                                                            width: 4),
+                                                        Flexible(
+                                                            child: Text(
+                                                                meta.label,
+                                                                style:
+                                                                    const TextStyle(
+                                                                        fontSize:
+                                                                            11)))
+                                                      ])))),
+                                    ]),
+                                    const SizedBox(height: 26),
+                                    Text((left == null
+                                            ? 'esim.used'
+                                            : 'rova.left')
+                                        .tr()),
+                                    FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text.rich(TextSpan(children: [
+                                          TextSpan(
+                                              text: amount(left == null
+                                                  ? esim.orderUsage
+                                                  : BigInt.from(left)),
+                                              style: const TextStyle(
+                                                  fontSize: 37,
+                                                  fontWeight: FontWeight.w800,
+                                                  letterSpacing: -1.4)),
+                                          if (left != null)
+                                            TextSpan(
+                                                text: '  / ${amount(total)}',
+                                                style: const TextStyle(
+                                                    fontSize: 15))
+                                        ]))),
+                                    const SizedBox(height: 14),
+                                    if (left != null)
+                                      LinearProgressIndicator(
+                                          value: left / total.toDouble(),
+                                          minHeight: 8,
+                                          color: Colors.white,
+                                          backgroundColor: Colors.white24,
+                                          borderRadius:
+                                              BorderRadius.circular(8)),
+                                    const SizedBox(height: 18),
+                                    Row(children: [
+                                      if (days != null && days >= 0) ...[
+                                        const Icon(
+                                            Icons.calendar_today_outlined,
+                                            color: Colors.white,
+                                            size: 15),
+                                        const SizedBox(width: 7),
+                                        Expanded(
+                                            child: Text('esim.days_left'
+                                                .tr(args: ['$days'])))
+                                      ] else
+                                        const Spacer(),
+                                      Text(esim.provider,
+                                          style: const TextStyle(fontSize: 11))
+                                    ])
+                                  ]))))))),
+      const SizedBox(height: 18),
+      Row(children: [
+        if (topUp) ...[
+          Expanded(
+              child: FilledButton.icon(
+                  onPressed: () => context.push('$path/topup'),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.auroraStart,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 8)),
+                  icon: const Icon(Icons.add_circle_outline, size: 18),
+                  label: Text('rova.extra'.tr()))),
+          const SizedBox(width: 12)
         ],
-      ),
-    );
+        Expanded(
+            child: FilledButton.icon(
+                onPressed: open,
+                style: FilledButton.styleFrom(
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: .09),
+                    foregroundColor: Theme.of(context).colorScheme.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: 8)),
+                icon: const Icon(Icons.qr_code, size: 20),
+                label: Text('rova.install'.tr())))
+      ]),
+      const SizedBox(height: 10),
+      ListTile(
+          onTap: open,
+          contentPadding: EdgeInsets.zero,
+          title: Text('esim.data_usage'.tr(),
+              style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text('${amount(esim.orderUsage)} ${'esims.used'.tr()}'),
+          trailing: const Icon(Icons.chevron_right)),
+      const Divider()
+    ]);
   }
 }
 
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge(
-      {required this.color, required this.label, required this.icon});
-  final Color color;
-  final String label;
-  final IconData icon;
+class _Waves extends CustomPainter {
+  const _Waves();
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 330, size.height / 224);
+    final ink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .65
+      ..color = Colors.white24;
+    for (double i = 0; i < 36; i++) {
+      canvas.drawPath(
+          Path()
+            ..moveTo(124 + i * 6, -40)
+            ..cubicTo(
+                335 + i * 2, 46, 190 - i * 3, 165 - i * 2, 400, 176 - i * 5),
+          ink);
+      if (i < 13) {
+        canvas.drawPath(
+            Path()
+              ..moveTo(-10, 155 + i * 6)
+              ..cubicTo(99, 270 + i * 5, 217, 156 + i * 4, 356, 164 + i * 5),
+            ink);
+      }
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
-        borderRadius: BorderRadius.circular(AppRadii.pill),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: color.withValues(alpha: 0.7),
-                  blurRadius: 6,
-                  spreadRadius: 1,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-                color: color, fontSize: 11, fontWeight: FontWeight.w700),
-          ),
-        ],
-      ),
-    );
-  }
+  bool shouldRepaint(_Waves old) => false;
 }

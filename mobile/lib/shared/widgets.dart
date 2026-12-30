@@ -336,7 +336,7 @@ class AuroraButton extends StatelessWidget {
             child: Container(
               height: 56,
               alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 22),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               child: loading
                   ? const SizedBox(
                       height: 22,
@@ -350,15 +350,18 @@ class AuroraButton extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(
-                          label,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.2,
-                          ),
-                        ),
+                        Flexible(
+                            child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  label,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.2,
+                                  ),
+                                ))),
                         if (icon != null) ...[
                           const SizedBox(width: 10),
                           Icon(icon, color: Colors.white, size: 18),

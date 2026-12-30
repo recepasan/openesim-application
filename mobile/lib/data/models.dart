@@ -8,7 +8,12 @@ class Me {
   final bool emailVerified;
   final String locale;
 
-  Me({required this.id, required this.email, required this.emailVerified, required this.locale});
+  Me({
+    required this.id,
+    required this.email,
+    required this.emailVerified,
+    required this.locale,
+  });
 
   factory Me.fromJson(Map<String, dynamic> j) => Me(
         id: j['id'] as String,
@@ -24,7 +29,12 @@ class Region {
   final String? locationLogo;
   final String? type;
 
-  Region({required this.locationCode, required this.locationName, this.locationLogo, this.type});
+  Region({
+    required this.locationCode,
+    required this.locationName,
+    this.locationLogo,
+    this.type,
+  });
 
   factory Region.fromJson(Map<String, dynamic> j) => Region(
         locationCode: j['locationCode'] as String,
@@ -90,10 +100,9 @@ class PackageItem {
     final volumeRaw = (j['volume'] as num?)?.toInt() ?? 0;
     final unlimitedFlag = j['unlimited'] as bool? ?? false;
     return PackageItem(
-      packageCode: (j['packageCode'] as String?) ??
-          (j['slug'] as String?) ?? '',
-      slug: (j['slug'] as String?) ??
-          (j['packageCode'] as String?) ?? '',
+      packageCode:
+          (j['packageCode'] as String?) ?? (j['slug'] as String?) ?? '',
+      slug: (j['slug'] as String?) ?? (j['packageCode'] as String?) ?? '',
       name: (j['name'] as String?) ?? '',
       price: (j['price'] as num?)?.toInt() ?? 0,
       volumeBytes: volumeRaw,
@@ -143,12 +152,18 @@ enum OrderStatus { created, paid, provisioned, failed, refunded, unknown }
 
 OrderStatus _orderStatus(String? s) {
   switch (s) {
-    case 'CREATED': return OrderStatus.created;
-    case 'PAID': return OrderStatus.paid;
-    case 'PROVISIONED': return OrderStatus.provisioned;
-    case 'FAILED': return OrderStatus.failed;
-    case 'REFUNDED': return OrderStatus.refunded;
-    default: return OrderStatus.unknown;
+    case 'CREATED':
+      return OrderStatus.created;
+    case 'PAID':
+      return OrderStatus.paid;
+    case 'PROVISIONED':
+      return OrderStatus.provisioned;
+    case 'FAILED':
+      return OrderStatus.failed;
+    case 'REFUNDED':
+      return OrderStatus.refunded;
+    default:
+      return OrderStatus.unknown;
   }
 }
 
@@ -169,7 +184,8 @@ class OrderCreatedResponse {
     required this.clientSecret,
   });
 
-  factory OrderCreatedResponse.fromJson(Map<String, dynamic> j) => OrderCreatedResponse(
+  factory OrderCreatedResponse.fromJson(Map<String, dynamic> j) =>
+      OrderCreatedResponse(
         orderId: j['orderId'] as String,
         transactionId: j['transactionId'] as String,
         amountCents: (j['amountCents'] as num).toInt(),
@@ -185,6 +201,8 @@ class OrderSummary {
   final String? providerOrderNo;
   final int amountCents;
   final List<String> esimIds;
+  final List<String> packageNames;
+  final DateTime? createdAt;
 
   OrderSummary({
     required this.id,
@@ -192,6 +210,8 @@ class OrderSummary {
     required this.providerOrderNo,
     required this.amountCents,
     required this.esimIds,
+    this.packageNames = const [],
+    this.createdAt,
   });
 
   factory OrderSummary.fromJson(Map<String, dynamic> j) => OrderSummary(
@@ -199,14 +219,42 @@ class OrderSummary {
         status: _orderStatus(j['status'] as String?),
         providerOrderNo: j['providerOrderNo'] as String?,
         amountCents: (j['amountCents'] as num).toInt(),
+        createdAt:
+            DateTime.tryParse(j['createdAt'] as String? ?? '')?.toLocal(),
+        packageNames: ((j['items'] as List?) ?? const [])
+            .map((item) => (item['packageName'] as String? ?? '').trim())
+            .where((name) => name.isNotEmpty)
+            .toList(),
         esimIds: ((j['esims'] as List?) ?? const [])
             .map((e) => (e as Map<String, dynamic>)['id'] as String)
             .toList(),
       );
 }
 
+class TopUpSummary {
+  final String id;
+  final String status;
+  final String? providerOrderNo;
+  final String? failedReason;
+
+  TopUpSummary({
+    required this.id,
+    required this.status,
+    this.providerOrderNo,
+    this.failedReason,
+  });
+
+  factory TopUpSummary.fromJson(Map<String, dynamic> j) => TopUpSummary(
+        id: j['id'] as String,
+        status: j['status'] as String? ?? 'UNKNOWN',
+        providerOrderNo: j['providerOrderNo'] as String?,
+        failedReason: j['failedReason'] as String?,
+      );
+}
+
 class Esim {
   final String id;
+  final String provider;
   final String iccid;
   final String activationCode; // LPA:1$smdp$matching
   final String qrCodeUrl;
@@ -223,6 +271,7 @@ class Esim {
 
   Esim({
     required this.id,
+    required this.provider,
     required this.iccid,
     required this.activationCode,
     required this.qrCodeUrl,
@@ -240,6 +289,7 @@ class Esim {
 
   factory Esim.fromJson(Map<String, dynamic> j) => Esim(
         id: j['id'] as String,
+        provider: j['provider'] as String? ?? 'ESIMACCESS',
         iccid: j['iccid'] as String,
         activationCode: j['activationCode'] as String,
         qrCodeUrl: j['qrCodeUrl'] as String,

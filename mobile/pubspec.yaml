@@ -61,3 +61,11 @@ flutter:
   uses-material-design: true
   assets:
     - assets/i18n/
+    - assets/rova/japan.webp
+    - assets/rova/italy.webp
+    - assets/rova/fuji.webp
+    - assets/rova/OFL.txt
+  fonts:
+    - family: Jakarta
+      fonts:
+        - asset: assets/rova/Jakarta.ttf

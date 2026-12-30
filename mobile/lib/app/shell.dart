@@ -1,137 +1,66 @@
-import 'dart:ui';
-
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import 'theme.dart';
-
-/// Midnight bottom-nav scaffold for go_router's StatefulShellRoute. Three
-/// top-level tabs: Discover, eSIMs, Profile.
-///
-/// Stateful so we can subscribe to `AppColors.listenable` — go_router keeps
-/// this shell mounted across tab switches and the outer KeyedSubtree
-/// rebuild doesn't always propagate here in time. Listening directly makes
-/// the toolbar flip palettes in the same frame as everything else.
-class AppShell extends StatefulWidget {
+class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.navigationShell});
-
   final StatefulNavigationShell navigationShell;
-
-  @override
-  State<AppShell> createState() => _AppShellState();
-}
-
-class _AppShellState extends State<AppShell> {
-  @override
-  void initState() {
-    super.initState();
-    AppColors.listenable.addListener(_onPaletteChange);
-  }
-
-  @override
-  void dispose() {
-    AppColors.listenable.removeListener(_onPaletteChange);
-    super.dispose();
-  }
-
-  void _onPaletteChange() {
-    if (mounted) setState(() {});
-  }
-
   @override
   Widget build(BuildContext context) {
-    final keyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
-    // extendBody lets page content scroll underneath the floating glass
-    // bar so the BackdropFilter has something to blur. Without this the
-    // bar covers an empty Scaffold slot and the blur is a no-op.
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      extendBody: true,
-      body: widget.navigationShell,
-      bottomNavigationBar: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 180),
-        switchInCurve: Curves.easeOut,
-        switchOutCurve: Curves.easeOut,
-        child: keyboardVisible
-            ? const SizedBox.shrink()
-            : SafeArea(
-                minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadii.xl),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceGlass,
-                        borderRadius: BorderRadius.circular(AppRadii.xl),
-                        border: Border.all(
-                          color: AppColors.strokeStrong,
-                          width: 1,
-                        ),
-                      ),
-                      child: NavigationBarTheme(
-                        data: NavigationBarThemeData(
-                          indicatorShape: const StadiumBorder(),
-                          iconTheme: WidgetStateProperty.resolveWith((states) {
-                            final selected =
-                                states.contains(WidgetState.selected);
-                            return IconThemeData(
-                              size: 22,
-                              color: selected ? AppColors.ink : AppColors.ink3,
-                            );
-                          }),
-                          labelTextStyle:
-                              WidgetStateProperty.resolveWith((states) {
-                            final selected =
-                                states.contains(WidgetState.selected);
-                            return TextStyle(
-                              fontSize: 11,
-                              fontWeight:
-                                  selected ? FontWeight.w700 : FontWeight.w600,
-                              letterSpacing: 0.1,
-                              color: selected ? AppColors.ink : AppColors.ink3,
-                              height: 1.1,
-                            );
-                          }),
-                        ),
-                        child: NavigationBar(
-                          height: 72,
-                          backgroundColor: Colors.transparent,
-                          surfaceTintColor: Colors.transparent,
-                          indicatorColor: AppColors.ink.withValues(alpha: 0.08),
-                          labelBehavior:
-                              NavigationDestinationLabelBehavior.alwaysShow,
-                          selectedIndex: widget.navigationShell.currentIndex,
-                          onDestinationSelected: (i) =>
-                              widget.navigationShell.goBranch(
-                            i,
-                            initialLocation:
-                                i == widget.navigationShell.currentIndex,
-                          ),
-                          destinations: [
-                            NavigationDestination(
-                              icon: const Icon(Icons.explore_outlined),
-                              selectedIcon: const Icon(Icons.explore),
-                              label: 'nav.discover'.tr(),
-                            ),
-                            NavigationDestination(
-                              icon: const Icon(Icons.sim_card_outlined),
-                              selectedIcon: const Icon(Icons.sim_card),
-                              label: 'nav.esims'.tr(),
-                            ),
-                            NavigationDestination(
-                              icon: const Icon(Icons.person_outline),
-                              selectedIcon: const Icon(Icons.person),
-                              label: 'nav.profile'.tr(),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-      ),
-    );
+        body: navigationShell,
+        bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+            ? null
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                    border: Border(
+                        top: BorderSide(
+                            color:
+                                colors.outlineVariant.withValues(alpha: .45)))),
+                child: SafeArea(
+                    top: false,
+                    child: Row(children: [
+                      for (final (i, entry) in [
+                        (Icons.explore_outlined, 'nav.discover'),
+                        (Icons.sim_card_outlined, 'nav.esims'),
+                        (Icons.person_outline_rounded, 'nav.profile')
+                      ].indexed)
+                        Expanded(
+                            child: Semantics(
+                                selected: i == navigationShell.currentIndex,
+                                button: true,
+                                child: InkWell(
+                                    onTap: () => navigationShell.goBranch(i,
+                                        initialLocation:
+                                            i == navigationShell.currentIndex),
+                                    child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 11),
+                                        child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(entry.$1,
+                                                  size: 25,
+                                                  color: i ==
+                                                          navigationShell
+                                                              .currentIndex
+                                                      ? colors.primary
+                                                      : colors
+                                                          .onSurfaceVariant),
+                                              const SizedBox(height: 4),
+                                              Text(entry.$2.tr(),
+                                                  style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: i ==
+                                                              navigationShell
+                                                                  .currentIndex
+                                                          ? colors.primary
+                                                          : colors
+                                                              .onSurfaceVariant))
+                                            ])))))
+                    ]))));
   }
 }

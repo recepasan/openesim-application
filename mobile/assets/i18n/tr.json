@@ -1,4 +1,27 @@
 {
+  "rova": {
+    "first": "Sıradaki",
+    "second": "durağın ",
+    "last": "neresi?",
+    "popular": "Popüler rotalar",
+    "countries": "Tüm rotalar",
+    "sort": "Sırala",
+    "choose": "Paketini seç",
+    "estimate": "Kaç GB yeter?",
+    "trip": "Seyahat süresi",
+    "light": "Hafif · Harita ve mesaj",
+    "daily": "Günlük · Sosyal medya",
+    "heavy": "Yoğun · Video ve paylaşım",
+    "usage": "Tahmini kullanım · {} GB",
+    "none": "Bu süre ve kota için uygun paket yok.",
+    "next": "Devam et",
+    "left": "Kalan internet",
+    "extra": "Ek paket al",
+    "install": "Kurulum",
+    "total": "Toplam",
+    "search": "Ülke, bölge veya şehir ara",
+    "plans": "Paketleri gör"
+  },
   "common": {
     "back": "Geri",
     "back_to_home": "Ana sayfaya dön",
@@ -12,7 +35,7 @@
   },
   "nav": {
     "discover": "Keşfet",
-    "esims": "eSIM'ler",
+    "esims": "eSIM’lerim",
     "profile": "Profil"
   },
   "home": {
@@ -80,6 +103,9 @@
     "about": "AÇIKLAMA",
     "total": "Toplam",
     "buy_now": "Hemen al",
+    "coming_soon": "Yakında",
+    "select_duration": "Süre ve fiyat seç",
+    "duration_options": "{} süre seçeneği",
     "from_price": "{}'dan",
     "plans_count": "{} plan mevcut",
     "topup_supported": "Top-up",
@@ -120,12 +146,30 @@
     "paying": "Ödeme alınıyor",
     "paying_hint": "Stripe penceresinden ödemeyi tamamla.",
     "waiting": "eSIM hazırlanıyor",
-    "waiting_hint": "Bu işlem genellikle 30 saniye sürer. Bu ekranı kapatabilirsin; hazır olunca bildirim alırsın.",
+    "waiting_hint": "Hazırlık sürerken bu ekranı kapatabilirsin. Durumu eSIM’lerim bölümündeki Siparişlerim ekranından takip edebilirsin.",
     "ready": "Hazır",
-    "failed": "Ödeme başarısız",
+    "failed": "İşlem tamamlanamadı",
     "cancelled": "İptal edildi",
     "create_failed": "Sipariş oluşturulamadı.",
-    "provision_failed": "eSIM hazırlanamadı. Destek ekibimizle iletişime geçin."
+    "payment_failed": "Ödeme tamamlanamadı. Lütfen tekrar deneyin.",
+    "still_processing": "Siparişin henüz sonuçlanmadı. Tekrar ödeme yapmadan önce buradan durumunu kontrol et.",
+    "provision_failed": "eSIM hazırlanamadı. Ödeme iadesi gerekiyorsa destek ekibimizle iletişime geçin.",
+    "refunded": "Paket sağlayıcı tarafından oluşturulamadı ve ödemeniz iade edildi."
+  },
+  "orders": {
+    "title": "Siparişlerim",
+    "empty": "Henüz siparişin yok",
+    "error": "Siparişler yüklenemedi",
+    "created": "Ödeme onaylanmadı",
+    "paid": "eSIM hazırlanıyor",
+    "provisioned": "Kuruluma hazır",
+    "failed": "Tamamlanamadı",
+    "refunded": "İade edildi",
+    "unknown": "Durum bilinmiyor",
+    "plan": "eSIM paketi",
+    "refresh": "Yenile",
+    "open": "eSIM’i görüntüle",
+    "open_all": "eSIM’leri görüntüle"
   },
   "esims": {
     "title": "eSIM'lerim",
@@ -179,6 +223,7 @@
   "topup": {
     "title": "Top-up",
     "no_plans": "Bu eSIM için top-up paketi yok",
+    "success": "Top-up aktif edildi.",
     "success_pending": "Top-up alındı. Birkaç dakika içinde aktif olacak.",
     "failed": "Top-up alınamadı",
     "hint": "Top-up sadece mevcut eSIM'inin süresine ve kapsamına ek veri tanımlar."

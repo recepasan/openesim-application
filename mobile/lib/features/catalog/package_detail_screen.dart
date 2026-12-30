@@ -204,15 +204,18 @@ class _HeroCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    GradientText(
-                      pkg.volumeLabel,
-                      style: const TextStyle(
-                        fontSize: 44,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0,
-                        height: 1.0,
-                      ),
-                    ),
+                    Flexible(
+                        child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: GradientText(
+                              pkg.volumeLabel,
+                              style: const TextStyle(
+                                fontSize: 44,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0,
+                                height: 1.0,
+                              ),
+                            ))),
                     const SizedBox(width: 8),
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
@@ -529,9 +532,26 @@ class _Reassurance extends StatelessWidget {
   }
 }
 
-class _StickyCta extends StatelessWidget {
+class _StickyCta extends StatefulWidget {
   const _StickyCta({required this.pkg});
   final PackageItem pkg;
+
+  @override
+  State<_StickyCta> createState() => _StickyCtaState();
+}
+
+class _StickyCtaState extends State<_StickyCta> {
+  bool _opening = false;
+
+  Future<void> _checkout() async {
+    if (_opening) return;
+    setState(() => _opening = true);
+    try {
+      await context.push('/checkout/${Uri.encodeComponent(widget.pkg.slug)}');
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -560,7 +580,7 @@ class _StickyCta extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    formatPriceUsd(pkg.priceUsd),
+                    formatPriceUsd(widget.pkg.priceUsd),
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 28,
@@ -576,7 +596,7 @@ class _StickyCta extends StatelessWidget {
                 child: AuroraButton(
                   label: 'catalog.buy_now'.tr(),
                   icon: Icons.arrow_forward,
-                  onPressed: () => context.push('/checkout/${pkg.slug}'),
+                  onPressed: _opening ? null : _checkout,
                 ),
               ),
             ],

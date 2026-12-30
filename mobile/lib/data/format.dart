@@ -1,6 +1,7 @@
 /// Formatting helpers for catalog-side values that come back from the
 /// provider in English ("DAY", "HOUR") but need to render in the active
 /// app locale.
+library;
 
 /// USD price format. Backend rounds up to cents (2 decimal places), so we
 /// mirror that precision. Whole dollars drop the trailing `.00` for cleaner
@@ -24,22 +25,34 @@ String formatDuration(num count, String unit, String locale) {
   final u = unit.toUpperCase();
   if (locale == 'tr') {
     switch (u) {
-      case 'DAY':    return '$n gün';
-      case 'HOUR':   return '$n saat';
-      case 'MINUTE': return '$n dakika';
-      case 'WEEK':   return '$n hafta';
-      case 'MONTH':  return '$n ay';
-      case 'YEAR':   return '$n yıl';
+      case 'DAY':
+        return '$n gün';
+      case 'HOUR':
+        return '$n saat';
+      case 'MINUTE':
+        return '$n dakika';
+      case 'WEEK':
+        return '$n hafta';
+      case 'MONTH':
+        return '$n ay';
+      case 'YEAR':
+        return '$n yıl';
     }
     return '$n ${unit.toLowerCase()}';
   }
   switch (u) {
-    case 'DAY':    return '$n days';
-    case 'HOUR':   return '$n hours';
-    case 'MINUTE': return '$n minutes';
-    case 'WEEK':   return '$n weeks';
-    case 'MONTH':  return '$n months';
-    case 'YEAR':   return '$n years';
+    case 'DAY':
+      return '$n days';
+    case 'HOUR':
+      return '$n hours';
+    case 'MINUTE':
+      return '$n minutes';
+    case 'WEEK':
+      return '$n weeks';
+    case 'MONTH':
+      return '$n months';
+    case 'YEAR':
+      return '$n years';
   }
   return '$n ${unit.toLowerCase()}';
 }
@@ -56,12 +69,18 @@ String formatDurationShort(num count, String unit, String locale) {
 String _shortChar(String upperUnit, String locale) {
   final tr = locale == 'tr';
   switch (upperUnit) {
-    case 'DAY':    return tr ? 'g' : 'd';
-    case 'HOUR':   return tr ? 's' : 'h';
-    case 'MINUTE': return 'm';
-    case 'WEEK':   return tr ? 'h' : 'w';
-    case 'MONTH':  return tr ? 'ay' : 'mo';
-    case 'YEAR':   return tr ? 'y' : 'y';
+    case 'DAY':
+      return tr ? 'g' : 'd';
+    case 'HOUR':
+      return tr ? 's' : 'h';
+    case 'MINUTE':
+      return 'm';
+    case 'WEEK':
+      return tr ? 'h' : 'w';
+    case 'MONTH':
+      return tr ? 'ay' : 'mo';
+    case 'YEAR':
+      return tr ? 'y' : 'y';
   }
   return '';
 }

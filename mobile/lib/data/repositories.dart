@@ -13,11 +13,21 @@ class AuthRepository {
   final FlutterSecureStorage _storage;
 
   Future<void> _persist(Map<String, dynamic> tokens) async {
-    await _storage.write(key: kAccessKey, value: tokens['accessToken'] as String?);
-    await _storage.write(key: kRefreshKey, value: tokens['refreshToken'] as String?);
+    await _storage.write(
+      key: kAccessKey,
+      value: tokens['accessToken'] as String?,
+    );
+    await _storage.write(
+      key: kRefreshKey,
+      value: tokens['refreshToken'] as String?,
+    );
   }
 
-  Future<void> register({required String email, required String password, String locale = 'tr'}) async {
+  Future<void> register({
+    required String email,
+    required String password,
+    String locale = 'tr',
+  }) async {
     final res = await _dio.post<Map<String, dynamic>>(
       '/auth/register',
       data: {'email': email, 'password': password, 'locale': locale},
@@ -36,12 +46,15 @@ class AuthRepository {
   }
 
   Future<void> logout() async {
-    try { await _dio.post('/auth/logout'); } catch (_) {}
+    try {
+      await _dio.post('/auth/logout');
+    } catch (_) {}
     await _storage.delete(key: kAccessKey);
     await _storage.delete(key: kRefreshKey);
   }
 
-  Future<bool> isLoggedIn() async => (await _storage.read(key: kAccessKey)) != null;
+  Future<bool> isLoggedIn() async =>
+      (await _storage.read(key: kAccessKey)) != null;
 
   Future<Me> me() async {
     final res = await _dio.get<Map<String, dynamic>>('/me');
@@ -63,10 +76,16 @@ class CatalogRepository {
 
   Future<List<Region>> regions() async {
     final res = await _dio.get<List<dynamic>>('/regions');
-    return res.data!.map((e) => Region.fromJson(e as Map<String, dynamic>)).toList();
+    return res.data!
+        .map((e) => Region.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
-  Future<List<PackageItem>> packages({String? country, String? type, String? dataType}) async {
+  Future<List<PackageItem>> packages({
+    String? country,
+    String? type,
+    String? dataType,
+  }) async {
     final res = await _dio.get<List<dynamic>>(
       '/packages',
       queryParameters: {
@@ -75,7 +94,9 @@ class CatalogRepository {
         if (dataType != null) 'dataType': dataType,
       },
     );
-    return res.data!.map((e) => PackageItem.fromJson(e as Map<String, dynamic>)).toList();
+    return res.data!
+        .map((e) => PackageItem.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   Future<PackageItem> packageBySlug(String slug) async {
@@ -88,16 +109,31 @@ class OrdersRepository {
   OrdersRepository(this._dio);
   final Dio _dio;
 
-  Future<OrderCreatedResponse> create({required String slug, int count = 1, int? periodNum}) async {
+  Future<OrderCreatedResponse> create({
+    required String slug,
+    int count = 1,
+    int? periodNum,
+  }) async {
     final res = await _dio.post<Map<String, dynamic>>(
       '/orders',
       data: {
         'items': [
-          {'slug': slug, 'count': count, if (periodNum != null) 'periodNum': periodNum},
+          {
+            'slug': slug,
+            'count': count,
+            if (periodNum != null) 'periodNum': periodNum,
+          },
         ],
       },
     );
     return OrderCreatedResponse.fromJson(res.data!);
+  }
+
+  Future<List<OrderSummary>> list() async {
+    final res = await _dio.get<List<dynamic>>('/orders');
+    return res.data!
+        .map((row) => OrderSummary.fromJson(row as Map<String, dynamic>))
+        .toList();
   }
 
   Future<OrderSummary> status(String orderId) async {
@@ -112,7 +148,9 @@ class EsimsRepository {
 
   Future<List<Esim>> list() async {
     final res = await _dio.get<List<dynamic>>('/esims');
-    return res.data!.map((e) => Esim.fromJson(e as Map<String, dynamic>)).toList();
+    return res.data!
+        .map((e) => Esim.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   Future<Esim> one(String id) async {
@@ -127,7 +165,16 @@ class EsimsRepository {
 
   Future<List<PackageItem>> topUpsFor(String esimId) async {
     final res = await _dio.get<List<dynamic>>('/esims/$esimId/topups');
-    return res.data!.map((e) => PackageItem.fromJson(e as Map<String, dynamic>)).toList();
+    return res.data!
+        .map((e) => PackageItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<TopUpSummary> topUpStatus(String esimId, String topUpId) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '/esims/$esimId/topups/$topUpId',
+    );
+    return TopUpSummary.fromJson(res.data!);
   }
 
   Future<OrderCreatedResponse> orderTopUp(String esimId, String slug) async {
@@ -146,7 +193,10 @@ class EsimsRepository {
 // ===== Providers =====
 
 final authRepoProvider = Provider<AuthRepository>(
-  (ref) => AuthRepository(ref.watch(apiClientProvider), ref.watch(secureStorageProvider)),
+  (ref) => AuthRepository(
+    ref.watch(apiClientProvider),
+    ref.watch(secureStorageProvider),
+  ),
 );
 final catalogRepoProvider = Provider<CatalogRepository>(
   (ref) => CatalogRepository(ref.watch(apiClientProvider)),
@@ -162,7 +212,8 @@ final regionsProvider = FutureProvider<List<Region>>(
   (ref) => ref.watch(catalogRepoProvider).regions(),
 );
 
-final packagesByCountryProvider = FutureProvider.family<List<PackageItem>, String>(
+final packagesByCountryProvider =
+    FutureProvider.family<List<PackageItem>, String>(
   (ref, code) => ref.watch(catalogRepoProvider).packages(country: code),
 );
 
@@ -170,19 +221,20 @@ final packageBySlugProvider = FutureProvider.family<PackageItem, String>(
   (ref, slug) => ref.watch(catalogRepoProvider).packageBySlug(slug),
 );
 
-final myEsimsProvider = FutureProvider<List<Esim>>(
+final myEsimsProvider = FutureProvider.autoDispose<List<Esim>>(
   (ref) => ref.watch(esimsRepoProvider).list(),
 );
 
-final esimByIdProvider = FutureProvider.family<Esim, String>(
+final esimByIdProvider = FutureProvider.autoDispose.family<Esim, String>(
   (ref, id) => ref.watch(esimsRepoProvider).one(id),
 );
 
-final esimTopUpsProvider = FutureProvider.family<List<PackageItem>, String>(
+final esimTopUpsProvider =
+    FutureProvider.autoDispose.family<List<PackageItem>, String>(
   (ref, esimId) => ref.watch(esimsRepoProvider).topUpsFor(esimId),
 );
 
-final meProvider = FutureProvider<Me>(
+final meProvider = FutureProvider.autoDispose<Me>(
   (ref) => ref.watch(authRepoProvider).me(),
 );
 
