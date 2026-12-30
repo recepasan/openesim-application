@@ -39,20 +39,24 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   }
 
   Future<void> _run() async {
+    if (!mounted) return;
     final orders = ref.read(ordersRepoProvider);
     OrderCreatedResponse created;
     try {
       created = await orders.create(slug: widget.slug);
-    } catch (e) {
+    } catch (_) {
+      if (!mounted) return;
       setState(() {
         _phase = _Phase.failed;
         _errorDetail = 'checkout.create_failed'.tr();
       });
       return;
     }
+    if (!mounted) return;
     try {
-      await StripePaymentService().present(order: created);
+      await ref.read(stripePaymentServiceProvider).present(order: created);
     } on stripe.StripeException catch (e) {
+      if (!mounted) return;
       if (e.error.code == stripe.FailureCode.Canceled) {
         setState(() => _phase = _Phase.cancelled);
         return;
@@ -62,43 +66,56 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         _errorDetail = e.error.message;
       });
       return;
-    } catch (e) {
+    } catch (_) {
+      if (!mounted) return;
       setState(() {
         _phase = _Phase.failed;
-        _errorDetail = e.toString();
+        _errorDetail = 'checkout.payment_failed'.tr();
       });
       return;
     }
 
+    if (!mounted) return;
     setState(() => _phase = _Phase.waiting);
     await _pollUntilReady(created.orderId);
   }
 
   Future<void> _pollUntilReady(String orderId) async {
+    if (!mounted) return;
     final orders = ref.read(ordersRepoProvider);
     final deadline = DateTime.now().add(const Duration(seconds: 90));
-    while (DateTime.now().isBefore(deadline)) {
+    while (mounted && DateTime.now().isBefore(deadline)) {
+      OrderSummary? order;
       try {
-        final s = await orders.status(orderId);
-        if (s.status == OrderStatus.provisioned && s.esimIds.isNotEmpty) {
-          if (!mounted) return;
-          ref.invalidate(myEsimsProvider);
-          context.go('/esims/${s.esimIds.first}');
-          return;
-        }
-        if (s.status == OrderStatus.failed) {
-          setState(() {
-            _phase = _Phase.failed;
-            _errorDetail = 'checkout.provision_failed'.tr();
-          });
-          return;
-        }
-      } catch (_) {/* keep polling */}
+        order = await orders.status(orderId);
+      } catch (_) {
+        // Transient network failures do not establish a payment outcome.
+      }
+      if (!mounted) return;
+      if (order?.status == OrderStatus.provisioned &&
+          order!.esimIds.isNotEmpty) {
+        ref.invalidate(myEsimsProvider);
+        context.go('/esims/${order.esimIds.first}');
+        return;
+      }
+      if (order?.status == OrderStatus.failed ||
+          order?.status == OrderStatus.refunded) {
+        setState(() {
+          _phase = _Phase.failed;
+          _errorDetail = order?.status == OrderStatus.refunded
+              ? 'checkout.refunded'.tr()
+              : 'checkout.provision_failed'.tr();
+        });
+        return;
+      }
       await Future<void>.delayed(const Duration(seconds: 3));
     }
-    // Past deadline: still in PAID state. Send user to "My eSIMs"; provisioning
-    // will land via push when it completes.
-    if (mounted) context.go('/esims');
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('checkout.still_processing'.tr())));
+    ref.invalidate(myEsimsProvider);
+    context.go('/esims/orders');
   }
 
   @override
@@ -109,8 +126,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       body: Stack(
         children: [
           const Positioned.fill(
-              child: DecoratedBox(
-                  decoration: BoxDecoration(gradient: AppGradients.heroGlow))),
+            child: DecoratedBox(
+              decoration: BoxDecoration(gradient: AppGradients.heroGlow),
+            ),
+          ),
           const Positioned.fill(child: SignalLineBackground()),
           SafeArea(
             child: Padding(
@@ -203,8 +222,11 @@ class _PhaseView extends StatelessWidget {
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style:
-                  TextStyle(color: AppColors.ink2, fontSize: 14, height: 1.5),
+              style: TextStyle(
+                color: AppColors.ink2,
+                fontSize: 14,
+                height: 1.5,
+              ),
             ),
           ],
           if (busy) ...[
@@ -237,27 +259,37 @@ class _FailedView extends StatelessWidget {
             decoration: BoxDecoration(
               color: AppColors.danger.withValues(alpha: 0.14),
               shape: BoxShape.circle,
-              border:
-                  Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+              border: Border.all(
+                color: AppColors.danger.withValues(alpha: 0.3),
+              ),
             ),
-            child: const Icon(Icons.error_outline,
-                color: AppColors.danger, size: 44),
+            child: const Icon(
+              Icons.error_outline,
+              color: AppColors.danger,
+              size: 44,
+            ),
           ),
           const SizedBox(height: 24),
           Text(
             'checkout.failed'.tr(),
             style: TextStyle(
-                color: AppColors.ink,
-                fontWeight: FontWeight.w800,
-                fontSize: 22,
-                letterSpacing: 0),
+              color: AppColors.ink,
+              fontWeight: FontWeight.w800,
+              fontSize: 22,
+              letterSpacing: 0,
+            ),
           ),
           if (detail != null) ...[
             const SizedBox(height: 10),
-            Text(detail!,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: AppColors.ink2, fontSize: 13, height: 1.5)),
+            Text(
+              detail!,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.ink2,
+                fontSize: 13,
+                height: 1.5,
+              ),
+            ),
           ],
           const SizedBox(height: 28),
           AuroraButton(
@@ -291,10 +323,11 @@ class _CancelledView extends StatelessWidget {
           Text(
             'checkout.cancelled'.tr(),
             style: TextStyle(
-                color: AppColors.ink,
-                fontWeight: FontWeight.w800,
-                fontSize: 22,
-                letterSpacing: 0),
+              color: AppColors.ink,
+              fontWeight: FontWeight.w800,
+              fontSize: 22,
+              letterSpacing: 0,
+            ),
           ),
           const SizedBox(height: 28),
           AuroraButton(

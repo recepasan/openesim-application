@@ -1,19 +1,17 @@
-import { Body, Controller, HttpCode, Inject, Logger, Post } from '@nestjs/common';
-import { Queue } from 'bullmq';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  HttpCode,
+  Inject,
+  Logger,
+  Post,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
 import { Q_WEBHOOK } from '../queue/queue.module';
 
-/**
- * Envelope shape per docs:
- *   { notifyType, notifyId, eventGenerateTime, content }
- *
- * Strategy:
- *  1. Insert row keyed on notifyId UNIQUE. If insert fails on uniqueness,
- *     the event is a duplicate — return 200 OK without further work.
- *  2. Otherwise, enqueue for background processing and return 200 OK fast.
- *     The processor calls /esim/query, updates eSIMs, sends push, etc.
- */
 export interface EsimAccessWebhookBody {
   notifyType: string;
   notifyId: string;
@@ -34,38 +32,53 @@ export class EsimAccessWebhookController {
   @HttpCode(200)
   async receive(@Body() body: EsimAccessWebhookBody) {
     if (!body?.notifyId || !body?.notifyType) {
-      this.log.warn('Malformed webhook (missing notifyId/notifyType)');
-      return { ok: true };
+      throw new BadRequestException('Missing notifyId or notifyType');
     }
 
-    try {
-      await this.prisma.webhookEvent.create({
-        data: {
-          source: 'esimaccess',
-          notifyId: body.notifyId,
-          notifyType: body.notifyType,
-          payload: body as unknown as Prisma.InputJsonValue,
-        },
-      });
-    } catch (e: unknown) {
-      // P2002 = unique constraint violation = duplicate
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        this.log.debug(`Duplicate webhook notifyId=${body.notifyId} — skipping.`);
-        return { ok: true, duplicate: true };
+    let stored = await this.prisma.webhookEvent.findUnique({
+      where: { notifyId: body.notifyId },
+    });
+    if (stored && stored.source !== 'esimaccess') {
+      throw new BadRequestException('Webhook event identifier collision');
+    }
+
+    if (!stored) {
+      try {
+        stored = await this.prisma.webhookEvent.create({
+          data: {
+            source: 'esimaccess',
+            notifyId: body.notifyId,
+            notifyType: body.notifyType,
+            payload: body as unknown as Prisma.InputJsonValue,
+          },
+        });
+      } catch (error) {
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+          throw error;
+        }
+        stored = await this.prisma.webhookEvent.findUnique({
+          where: { notifyId: body.notifyId },
+        });
       }
-      throw e;
     }
 
-    // Filter out high-volume SMDP_EVENT noise from background work to keep the
-    // queue small; we already logged the row in webhook_events for audit.
-    if (body.notifyType === 'SMDP_EVENT' || body.notifyType === 'CHECK_HEALTH') {
-      this.log.debug(`Received ${body.notifyType} notifyId=${body.notifyId} (not enqueued)`);
+    if (stored?.processedAt) return { ok: true, duplicate: true };
+
+    const notifyType = stored?.notifyType ?? body.notifyType;
+    if (notifyType === 'SMDP_EVENT' || notifyType === 'CHECK_HEALTH') {
+      await this.prisma.webhookEvent.update({
+        where: { notifyId: body.notifyId },
+        data: { processedAt: new Date(), error: null },
+      });
       return { ok: true };
     }
 
-    await this.queue.add(body.notifyType, body, {
-      attempts: 5,
-      backoff: { type: 'exponential', delay: 5_000 },
+    // Queue failure intentionally propagates as 5xx. Provider redelivery then
+    // reuses this unprocessed inbox row instead of losing the event.
+    await this.queue.add(notifyType, { notifyId: body.notifyId }, {
+      jobId: `esimaccess-${body.notifyId}`,
+      attempts: 12,
+      backoff: { type: 'exponential', delay: 15_000 },
       removeOnComplete: 1000,
       removeOnFail: 5000,
     });

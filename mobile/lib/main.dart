@@ -14,10 +14,11 @@ Future<void> main() async {
   // Pre-MaterialApp default: transparent status bar so the first frame
   // doesn't flash white. Per-mode icon brightness is applied via the
   // AppBarTheme.systemOverlayStyle once the theme is built.
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-  ));
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(statusBarColor: Colors.transparent),
+  );
 
+  Env.validate();
   Stripe.publishableKey = Env.stripePublishableKey;
 
   runApp(

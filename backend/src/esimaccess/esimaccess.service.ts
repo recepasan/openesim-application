@@ -18,6 +18,7 @@ import {
   QueryResponseObj,
   SendSmsRequest,
   TopUpRequest,
+  TopUpResponse,
   UsageItem,
   UsageQueryRequest,
   WebhookSaveRequest,
@@ -113,17 +114,17 @@ export class EsimAccessService {
   }
 
   // ===== Usage =====
-  async queryUsage(iccidList: string[]): Promise<UsageItem[]> {
-    const obj = await this.post<{ esimList: UsageItem[] }, UsageQueryRequest>(
+  async queryUsage(esimTranNoList: string[]): Promise<UsageItem[]> {
+    const obj = await this.post<{ esimUsageList: UsageItem[] }, UsageQueryRequest>(
       '/api/v1/open/esim/usage/query',
-      { iccidList },
+      { esimTranNoList },
     );
-    return obj?.esimList ?? [];
+    return obj?.esimUsageList ?? [];
   }
 
   // ===== Top-up =====
-  topUp(req: TopUpRequest): Promise<OrderResponseObj> {
-    return this.post<OrderResponseObj, TopUpRequest>('/api/v1/open/esim/topup', req);
+  topUp(req: TopUpRequest): Promise<TopUpResponse> {
+    return this.post<TopUpResponse, TopUpRequest>('/api/v1/open/esim/topup', req);
   }
 
   // ===== Lifecycle =====

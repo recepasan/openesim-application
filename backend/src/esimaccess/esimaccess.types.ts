@@ -44,12 +44,14 @@ export interface PackageItem {
   activeType: number;
   favorite: boolean;
   retailPrice: number;
-  speed?: string;
+  speed?: string | null;
   locationNetworkList?: Array<{ locationName: string; locationLogo: string }>;
   operatorList?: Array<{ operatorName: string; networkType: string }>;
   ipExport?: string;
   supportTopUpType?: number;
-  fupPolicy?: string;
+  fupPolicy?: string | null;
+  /** Catalog source used for fulfillment routing. */
+  provider?: 'esimaccess' | 'esimcard';
 }
 
 export interface PackageListObj {
@@ -133,17 +135,25 @@ export interface TopUpRequest {
   periodNum?: number;
 }
 
+export interface TopUpResponse {
+  transactionId: string;
+  iccid: string;
+  orderNo?: string;
+  expiredTime?: string | null;
+  totalVolume: number;
+  totalDuration?: number;
+  orderUsage: number;
+}
+
 // ===== /esim/usage/query =====
 export interface UsageQueryRequest {
-  iccidList: string[];
+  esimTranNoList: string[];
 }
 
 export interface UsageItem {
-  iccid: string;
-  totalVolume: number;
-  orderUsage: number;
-  remain: number;
-  expiredTime?: string;
+  esimTranNo: string;
+  totalData: number;
+  dataUsage: number;
   lastUpdateTime?: string;
 }
 

@@ -4,9 +4,9 @@ import { EsimcardService } from '../esimcard/esimcard.service';
 import { CatalogService } from './catalog.service';
 
 class PackageQueryDto {
-  @IsOptional() @IsString() country?: string;       // Alpha-2 ISO, "!RG", "!GL"
+  @IsOptional() @IsString() country?: string;
   @IsOptional() @IsIn(['BASE', 'TOPUP']) type?: 'BASE' | 'TOPUP';
-  @IsOptional() @IsIn(['1', '2']) dataType?: '1' | '2'; // 1=Fixed, 2=DayPass
+  @IsOptional() @IsIn(['1', '2']) dataType?: '1' | '2';
 }
 
 @Controller()
@@ -22,30 +22,23 @@ export class CatalogController {
   }
 
   /**
-   * Returns the catalog for the requested filter, merged from BOTH providers:
-   *
-   *   - eSIM Access:  the bulk of country/regional fixed-data plans, minus
-   *                   any "FUP"-named SKU (those are duplicated below).
-   *   - esimcard.com: unlimited (FUP-throttled) data plans for the country.
-   *
-   * The merge is only applied to BASE country queries — TOPUP requests stay
-   * on the eSIM Access path because top-up flows are vendor-specific.
+   * BASE catalog merges eSIM Access with eSIMCard unlimited plans. TOPUP stays
+   * on eSIM Access because the supplied eSIMCard API exposes availability but
+   * no documented top-up purchase endpoint.
    */
   @Get('packages')
   async packages(@Query() q: PackageQueryDto) {
     const type = q.type ?? 'BASE';
-    const access = await this.catalog.listPackages({
+    const accessPlans = await this.catalog.listPackages({
       locationCode: q.country,
       type,
       dataType: q.dataType,
     });
 
-    if (type !== 'BASE') return access;
+    if (type === 'TOPUP') return accessPlans;
 
-    const unlimited = await this.esimcard.listUnlimited(q.country);
-    // Sort: cheapest first. Mobile re-sorts/filters anyway; this is just the
-    // default order for callers who don't.
-    return [...access, ...unlimited].sort(
+    const unlimitedPlans = await this.esimcard.listUnlimited(q.country);
+    return [...accessPlans, ...unlimitedPlans].sort(
       (a, b) => (a.price ?? 0) - (b.price ?? 0),
     );
   }

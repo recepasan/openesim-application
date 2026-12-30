@@ -1,21 +1,14 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import * as admin from 'firebase-admin';
-import * as fs from 'fs';
+import { App, cert, initializeApp, ServiceAccount } from 'firebase-admin/app';
+import { getMessaging } from 'firebase-admin/messaging';
+import * as fs from 'node:fs';
 import { PrismaService } from '../prisma/prisma.service';
 
-/**
- * FCM client wrapper.
- *
- * - Credentials: FCM_SERVICE_ACCOUNT_JSON (inline JSON) or FCM_SERVICE_ACCOUNT_PATH (file).
- * - If neither is set, push calls are logged but not sent (dev mode).
- * - Stale token cleanup: when FCM returns "registration-token-not-registered"
- *   or "invalid-argument", we delete that Device row so we don't keep retrying.
- */
 @Injectable()
 export class FcmService implements OnModuleInit {
   private readonly log = new Logger(FcmService.name);
-  private app: admin.app.App | null = null;
+  private app: App | null = null;
 
   constructor(
     private readonly config: ConfigService,
@@ -26,18 +19,26 @@ export class FcmService implements OnModuleInit {
     const inline = this.config.get<string>('FCM_SERVICE_ACCOUNT_JSON');
     const path = this.config.get<string>('FCM_SERVICE_ACCOUNT_PATH');
 
-    let creds: admin.ServiceAccount | null = null;
+    let credentials: ServiceAccount | null = null;
     if (inline) {
-      try { creds = JSON.parse(inline); } catch { this.log.error('FCM_SERVICE_ACCOUNT_JSON is not valid JSON'); }
+      try {
+        credentials = JSON.parse(inline) as ServiceAccount;
+      } catch {
+        this.log.error('FCM_SERVICE_ACCOUNT_JSON is not valid JSON');
+      }
     } else if (path && fs.existsSync(path)) {
-      try { creds = JSON.parse(fs.readFileSync(path, 'utf-8')); } catch { this.log.error(`Could not read ${path}`); }
+      try {
+        credentials = JSON.parse(fs.readFileSync(path, 'utf-8')) as ServiceAccount;
+      } catch {
+        this.log.error(`Could not read ${path}`);
+      }
     }
 
-    if (!creds) {
+    if (!credentials) {
       this.log.warn('FCM credentials not configured — push notifications disabled.');
       return;
     }
-    this.app = admin.initializeApp({ credential: admin.credential.cert(creds) }, 'esim-fcm');
+    this.app = initializeApp({ credential: cert(credentials) }, 'esim-fcm');
   }
 
   async registerDevice(userId: string, fcmToken: string, platform: string): Promise<void> {
@@ -58,32 +59,31 @@ export class FcmService implements OnModuleInit {
     if (devices.length === 0) return;
 
     if (!this.app) {
-      this.log.debug(`[DEV PUSH] userId=${userId} title="${title}" body="${body}" data=${JSON.stringify(data)}`);
+      this.log.debug(
+        `[DEV PUSH] userId=${userId} title="${title}" body="${body}" data=${JSON.stringify(data)}`,
+      );
       return;
     }
 
-    const messaging = this.app.messaging();
-    const tokens = devices.map((d) => d.fcmToken);
-    const res = await messaging.sendEachForMulticast({
+    const tokens = devices.map((device) => device.fcmToken);
+    const response = await getMessaging(this.app).sendEachForMulticast({
       tokens,
       notification: { title, body },
       data,
     });
 
-    // Prune stale tokens
     const stale: string[] = [];
-    res.responses.forEach((r, i) => {
-      if (!r.success) {
-        const code = r.error?.code ?? '';
-        if (
-          code === 'messaging/registration-token-not-registered' ||
-          code === 'messaging/invalid-argument' ||
-          code === 'messaging/invalid-registration-token'
-        ) {
-          stale.push(tokens[i]);
-        } else {
-          this.log.warn(`FCM send failure token=${tokens[i].slice(0, 8)}…: ${code}`);
-        }
+    response.responses.forEach((result, index) => {
+      if (result.success) return;
+      const code = result.error?.code ?? '';
+      if (
+        code === 'messaging/registration-token-not-registered' ||
+        code === 'messaging/invalid-argument' ||
+        code === 'messaging/invalid-registration-token'
+      ) {
+        stale.push(tokens[index]);
+      } else {
+        this.log.warn(`FCM send failure token=${tokens[index].slice(0, 8)}…: ${code}`);
       }
     });
     if (stale.length) {

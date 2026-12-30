@@ -297,13 +297,14 @@ class _QrCard extends StatelessWidget {
                       data: activationCode,
                       size: 220,
                       version: QrVersions.auto,
-                      eyeStyle: QrEyeStyle(
+                      // The QR background remains white in both themes.
+                      eyeStyle: const QrEyeStyle(
                         eyeShape: QrEyeShape.square,
-                        color: AppColors.inkInverse,
+                        color: Colors.black,
                       ),
-                      dataModuleStyle: QrDataModuleStyle(
+                      dataModuleStyle: const QrDataModuleStyle(
                         dataModuleShape: QrDataModuleShape.square,
-                        color: AppColors.inkInverse,
+                        color: Colors.black,
                       ),
                     ),
                   ),
@@ -389,8 +390,8 @@ class _UsageTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final percent = esim.usagePercent;
     final daysLeft = esim.daysLeft;
-    final showTopUp =
-        esim.esimStatus == 'IN_USE' || esim.esimStatus == 'USED_UP';
+    final showTopUp = esim.provider != 'ESIMCARD' &&
+        (esim.esimStatus == 'IN_USE' || esim.esimStatus == 'USED_UP');
     final usedLabel = _humanBytes(esim.orderUsage);
     final totalLabel = _humanBytes(esim.totalVolume);
 

@@ -4,7 +4,17 @@ import axios, { AxiosInstance } from 'axios';
 import axiosRetry from 'axios-retry';
 import type { Redis } from 'ioredis';
 import { REDIS } from '../queue/queue.module';
-import { EsimcardPackage, EsimcardPackagesResponse } from './esimcard.types';
+import {
+  EsimcardBalanceResponse,
+  EsimcardMyEsimsResponse,
+  EsimcardPackage,
+  EsimcardPackageDetailResponse,
+  EsimcardPackagesResponse,
+  EsimcardPurchaseResponse,
+  EsimcardSimDetailResponse,
+  EsimcardSimSummary,
+  EsimcardUsageResponse,
+} from './esimcard.types';
 
 /**
  * Client for the esimcard.com Reseller API.
@@ -17,6 +27,13 @@ import { EsimcardPackage, EsimcardPackagesResponse } from './esimcard.types';
  * Country-scoped lookups are ~1s; the global all-pages paginate (~60s for
  * 6500 packages) is reserved for the unfiltered `listUnlimited()` path.
  */
+export class EsimcardPurchaseRejectedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'EsimcardPurchaseRejectedError';
+  }
+}
+
 @Injectable()
 export class EsimcardService {
   private readonly log = new Logger(EsimcardService.name);
@@ -107,6 +124,12 @@ export class EsimcardService {
    */
   async findBySlug(slug: string): Promise<NormalizedPackage | null> {
     try {
+      const directKey = `esimcard:package:${EsimcardService.CACHE_VERSION}:${slug}`;
+      const directCached = await this.redis.get(directKey);
+      if (directCached) {
+        return this.normalize(JSON.parse(directCached) as EsimcardPackage);
+      }
+
       const keys = await this.redis.keys(
         `esimcard:country:${EsimcardService.CACHE_VERSION}:*`,
       );
@@ -120,15 +143,71 @@ export class EsimcardService {
           continue;
         }
         const hit = list.find((p) => p.id === slug);
-        if (hit) return this.normalize(hit);
+        if (hit) {
+          await this.redis.set(
+            directKey,
+            JSON.stringify(hit),
+            'EX',
+            EsimcardService.PKG_TTL_SECONDS,
+          );
+          return this.normalize(hit);
+        }
       }
-      return null;
+
+      const { data } = await this.http.get<EsimcardPackageDetailResponse>(
+        `/package/detail/${encodeURIComponent(slug)}`,
+      );
+      if (!data?.status || !data.data) return null;
+      const detail = this.withDetailCoverage(data.data);
+      await this.redis.set(
+        directKey,
+        JSON.stringify(detail),
+        'EX',
+        EsimcardService.PKG_TTL_SECONDS,
+      );
+      return this.normalize(detail);
     } catch (e) {
       this.log.warn(
         `esimcard findBySlug(${slug}) failed: ${(e as Error).message}`,
       );
       return null;
     }
+  }
+
+  async getPackageForPurchase(slug: string): Promise<NormalizedPackage> {
+    const [{ data }, balance] = await Promise.all([
+      this.http.get<EsimcardPackageDetailResponse>(
+        `/package/detail/${encodeURIComponent(slug)}`,
+      ),
+      this.getBalance(),
+    ]);
+    if (!data?.status || !data.data) {
+      throw new HttpException(
+        { provider: 'esimcard', message: 'Package is no longer available' },
+        409,
+      );
+    }
+    const detail = this.withDetailCoverage(data.data);
+    const wholesalePrice = Number(detail.price);
+    if (!Number.isFinite(wholesalePrice) || wholesalePrice <= 0) {
+      throw new HttpException(
+        { provider: 'esimcard', message: 'Package price is invalid' },
+        502,
+      );
+    }
+    if (balance < wholesalePrice) {
+      throw new HttpException(
+        { provider: 'esimcard', message: 'Provider balance is insufficient' },
+        503,
+      );
+    }
+    await this.redis.set(
+      `esimcard:package:${EsimcardService.CACHE_VERSION}:${slug}`,
+      JSON.stringify(detail),
+      'EX',
+      EsimcardService.PKG_TTL_SECONDS,
+    );
+    return this.normalize(detail);
   }
 
   // ===== Country-scoped fast path =========================================
@@ -239,6 +318,110 @@ export class EsimcardService {
       page++;
     } while (page <= lastPage);
     return collected;
+  }
+
+  // ===== Sales and lifecycle ==============================================
+
+  /**
+   * Purchase is deliberately never retried at the HTTP layer: the provider
+   * does not document an idempotency key. A timeout is therefore an unknown
+   * outcome and must be reconciled through /my-esims, not another POST.
+   */
+  async purchasePackage(packageId: string): Promise<EsimcardPurchaseResponse> {
+    try {
+      const { data } = await this.http.post<EsimcardPurchaseResponse>(
+        '/package/purchase',
+        { package_type_id: packageId },
+        {
+          timeout: 45_000,
+          'axios-retry': { retries: 0 },
+        } as any,
+      );
+      if (!data?.status) {
+        throw new EsimcardPurchaseRejectedError(
+          data?.message ?? 'eSIMCard rejected the purchase',
+        );
+      }
+      return data;
+    } catch (error) {
+      if (error instanceof EsimcardPurchaseRejectedError) throw error;
+      if (axios.isAxiosError(error)) {
+        const status = error.response?.status;
+        if (status && status >= 400 && status < 500 && status !== 429) {
+          const body = error.response?.data as { message?: string } | undefined;
+          throw new EsimcardPurchaseRejectedError(
+            body?.message ?? `eSIMCard purchase rejected with HTTP ${status}`,
+          );
+        }
+      }
+      throw error;
+    }
+  }
+
+  async listMyEsims(): Promise<EsimcardSimSummary[]> {
+    const all: EsimcardSimSummary[] = [];
+    let page = 1;
+    let lastPage = 1;
+    do {
+      const { data } = await this.http.get<EsimcardMyEsimsResponse>(
+        '/my-esims',
+        { params: { page } },
+      );
+      if (!data?.status) {
+        throw new Error(data?.message ?? 'eSIMCard my-esims call failed');
+      }
+      all.push(...(data.data ?? []));
+      lastPage = data.meta?.lastPage ?? page;
+      page++;
+    } while (page <= lastPage);
+    return all;
+  }
+
+  async getMyEsim(id: string): Promise<EsimcardSimDetailResponse['data'] | null> {
+    const { data } = await this.http.get<EsimcardSimDetailResponse>(
+      `/my-esims/${encodeURIComponent(id)}`,
+    );
+    if (!data?.status) {
+      throw new Error(data?.message ?? `eSIMCard eSIM ${id} lookup failed`);
+    }
+    return data.data ?? null;
+  }
+
+  async getUsage(id: string): Promise<NonNullable<EsimcardUsageResponse['data']>> {
+    const { data } = await this.http.get<EsimcardUsageResponse>(
+      `/my-sim/${encodeURIComponent(id)}/usage`,
+    );
+    if (!data?.status || !data.data) {
+      throw new Error(data?.message ?? `eSIMCard usage ${id} failed`);
+    }
+    return data.data;
+  }
+
+  async getBalance(): Promise<number> {
+    const { data } = await this.http.get<EsimcardBalanceResponse>('/balance');
+    if (!data?.status) {
+      throw new Error(data?.message ?? 'eSIMCard balance call failed');
+    }
+    const balance = Number(data.balance ?? 0);
+    if (!Number.isFinite(balance)) throw new Error('eSIMCard returned invalid balance');
+    return balance;
+  }
+
+  private withDetailCoverage(
+    detail: NonNullable<EsimcardPackageDetailResponse['data']>,
+  ): EsimcardPackage {
+    if (detail.coverage?.length) return detail;
+    const countries = detail.countries ?? detail.romaing_countries ?? [];
+    return {
+      ...detail,
+      coverage: countries.map((country) => ({
+        id: country.id,
+        country_name: country.name,
+        code: '',
+        iso: '',
+        country_image_url: country.image_url,
+      })),
+    };
   }
 
   // ===== Normalization ====================================================

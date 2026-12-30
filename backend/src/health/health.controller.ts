@@ -1,4 +1,4 @@
-import { Controller, Get, Inject } from '@nestjs/common';
+import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Redis } from 'ioredis';
 import { PrismaService } from '../prisma/prisma.service';
@@ -29,11 +29,13 @@ export class HealthController {
   async ready() {
     const [db, cache] = await Promise.all([this.checkDb(), this.checkRedis()]);
     const ok = db.ok && cache.ok;
-    return {
+    const result = {
       status: ok ? 'ok' : 'degraded',
       time: new Date().toISOString(),
       checks: { db, cache },
     };
+    if (!ok) throw new ServiceUnavailableException(result);
+    return result;
   }
 
   /** Back-compat: same as /health/ready. */

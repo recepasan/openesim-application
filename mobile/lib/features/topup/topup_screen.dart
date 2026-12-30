@@ -23,30 +23,61 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
   String? _busySlug;
 
   Future<void> _buy(PackageItem pkg) async {
+    if (_busySlug != null) return;
     setState(() => _busySlug = pkg.slug);
     try {
       final created =
           await ref.read(esimsRepoProvider).orderTopUp(widget.esimId, pkg.slug);
+      if (!mounted) return;
       try {
-        await StripePaymentService().present(order: created);
+        await ref.read(stripePaymentServiceProvider).present(order: created);
       } on stripe.StripeException catch (e) {
         if (e.error.code != stripe.FailureCode.Canceled) rethrow;
         return;
       }
+
       if (!mounted) return;
+      final provisioned = await _waitForTopUp(created.orderId);
+      if (!mounted) return;
+      ref.invalidate(myEsimsProvider);
       ref.invalidate(esimByIdProvider(widget.esimId));
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('topup.success_pending'.tr())),
+        SnackBar(
+          content: Text(
+            provisioned ? 'topup.success'.tr() : 'topup.success_pending'.tr(),
+          ),
+        ),
       );
       context.go('/esims/${widget.esimId}');
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('topup.failed'.tr())),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('topup.failed'.tr())));
     } finally {
       if (mounted) setState(() => _busySlug = null);
     }
+  }
+
+  Future<bool> _waitForTopUp(String topUpId) async {
+    final repository = ref.read(esimsRepoProvider);
+    final deadline = DateTime.now().add(const Duration(seconds: 90));
+    while (mounted && DateTime.now().isBefore(deadline)) {
+      try {
+        final status = await repository.topUpStatus(widget.esimId, topUpId);
+        if (status.status == 'PROVISIONED') return true;
+        if (status.status == 'FAILED' || status.status == 'REFUNDED') {
+          throw StateError('Top-up provisioning failed');
+        }
+      } on StateError {
+        rethrow;
+      } catch (_) {
+        // A temporary status request failure must not turn a successful
+        // payment into a false failure. Keep polling until the deadline.
+      }
+      await Future<void>.delayed(const Duration(seconds: 3));
+    }
+    return false;
   }
 
   @override
@@ -63,13 +94,19 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
       ),
       body: topups.when(
         loading: () => const CenteredLoader(),
-        error: (e, _) => EmptyState(
-            icon: Icons.cloud_off,
-            title: 'errors.load_failed'.tr(),
-            subtitle: e.toString()),
+        error: (_, __) => EmptyState(
+          icon: Icons.cloud_off,
+          title: 'errors.load_failed'.tr(),
+          action: AuroraButton(
+            label: 'common.retry'.tr(),
+            onPressed: () => ref.invalidate(esimTopUpsProvider(widget.esimId)),
+          ),
+        ),
         data: (list) => list.isEmpty
             ? EmptyState(
-                icon: Icons.inbox_outlined, title: 'topup.no_plans'.tr())
+                icon: Icons.inbox_outlined,
+                title: 'topup.no_plans'.tr(),
+              )
             : Column(
                 children: [
                   Padding(
@@ -83,16 +120,20 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.info_outline,
-                              color: AppColors.auroraEnd, size: 18),
+                          const Icon(
+                            Icons.info_outline,
+                            color: AppColors.auroraEnd,
+                            size: 18,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               'topup.hint'.tr(),
                               style: TextStyle(
-                                  color: AppColors.ink2,
-                                  fontSize: 12,
-                                  height: 1.4),
+                                color: AppColors.ink2,
+                                fontSize: 12,
+                                height: 1.4,
+                              ),
                             ),
                           ),
                         ],
@@ -115,7 +156,7 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
 
   Widget _row(PackageItem p) {
     final busy = _busySlug == p.slug;
-    final disabled = _busySlug != null && !busy;
+    final disabled = _busySlug != null;
     return SoftCard(
       onTap: disabled ? null : () => _buy(p),
       padding: const EdgeInsets.all(16),
@@ -130,8 +171,11 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
               border: Border.all(color: AppColors.stroke),
             ),
             alignment: Alignment.center,
-            child:
-                const Icon(Icons.refresh, color: AppColors.auroraEnd, size: 20),
+            child: const Icon(
+              Icons.refresh,
+              color: AppColors.auroraEnd,
+              size: 20,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -149,11 +193,16 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  formatDuration(p.duration, p.durationUnit, context.locale.languageCode),
+                  formatDuration(
+                    p.duration,
+                    p.durationUnit,
+                    context.locale.languageCode,
+                  ),
                   style: TextStyle(
-                      color: AppColors.ink2,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600),
+                    color: AppColors.ink2,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),
@@ -183,9 +232,10 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
               child: Text(
                 formatPriceUsd(p.priceUsd),
                 style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16),
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
               ),
             ),
         ],

@@ -20,6 +20,15 @@ export class TopUpController {
     return this.topup.listAvailable(user.id, id);
   }
 
+  @Get(':topUpId')
+  status(
+    @CurrentUser() user: AuthedUser,
+    @Param('id') id: string,
+    @Param('topUpId') topUpId: string,
+  ) {
+    return this.topup.getStatus(user.id, id, topUpId);
+  }
+
   @Post()
   create(
     @CurrentUser() user: AuthedUser,

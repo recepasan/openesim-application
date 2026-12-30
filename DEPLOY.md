@@ -213,16 +213,19 @@ docker compose -f docker-compose.prod.yml logs -f backend
 Beklenen başarı çıktısı:
 
 ```
-esim-backend  | [entrypoint] Running prisma migrate deploy...
-esim-backend  | Applying migration `20260513_init`
+esim-backend  | [entrypoint] Applying versioned Prisma migrations...
+esim-backend  | Applying migration `20260907062000_init`
 esim-backend  | [entrypoint] Starting NestJS...
 esim-backend  | [esim-backend] listening on :3000
-esim-backend  | [WebhookBootstrap] Registered eSIM Access webhook URL: https://api.domain.com/webhooks/esimaccess
 ```
 
 `Ctrl+C` ile log izlemeyi bırak (container çalışmaya devam eder).
 
-### 5.1 Sağlık kontrolü
+### 5.1 Migration güvenlik kontrolü
+
+Bu migration yeni/boş veritabanı içindir. Daha önce migration olmadan `prisma db push` ile oluşturulmuş bir veritabanını doğrudan deploy etmeyin: önce yedek alın, şemanın `schema.prisma` ile eşleştiğini doğrulayın ve migration'ı kontrollü biçimde baseline edin. Aksi halde ilk `CREATE TABLE` adımında deploy durur. Yeni kurulumda ek işlem gerekmez.
+
+### 5.2 Sağlık kontrolü
 
 ```bash
 curl https://api.domain.com/health
@@ -242,7 +245,7 @@ docker compose -f docker-compose.prod.yml logs caddy | grep -i certificate
 
 ### 6.1 eSIM Access webhook
 
-Backend boot ederken otomatik olarak `setWebhook(https://api.domain.com/webhooks/esimaccess)` çağırır (env'de `ESIMACCESS_REGISTER_WEBHOOK=true` zaten compose'da set). Doğrulayın:
+Backend varsayılan olarak webhook kaydını açılışta değiştirmez (`ESIMACCESS_REGISTER_WEBHOOK=false`). eSIM Access konsolunda endpoint'i bir kez manuel olarak `https://api.domain.com/webhooks/esimaccess` şeklinde kaydedin. Otomatik kayıt özellikle isteniyorsa env değerini `true` yapıp backend'i yeniden başlatın. Doğrulayın:
 
 ```bash
 docker compose -f docker-compose.prod.yml logs backend | grep -i webhook
@@ -283,9 +286,10 @@ Stripe sayfasındaki **"Send test webhook"** ile bir `payment_intent.succeeded` 
 
 1. eSIM Access konsoluna ($5–10) deposit edin.
 2. Mobil app'i bu API'ye yönelterek build edin:
-   ```powershell
-   flutter run `
-     --dart-define=API_BASE_URL=https://api.domain.com `
+   ```bash
+   flutter run \
+     --dart-define=APP_ENV=staging \
+     --dart-define=API_BASE_URL=https://api.domain.com \
      --dart-define=STRIPE_PUBLISHABLE_KEY=pk_test_...
    ```
 3. App → kayıt ol → ülke seç → ucuz bir paket al
@@ -421,3 +425,8 @@ docker system prune     # kullanılmayan image/volume sil
 # Eski image'ları temizle (haftalık)
 docker image prune -f
 ```
+
+
+## 10) Ödeme/provisioning dead-letter operasyonu
+
+Backend, işlenemeyen Stripe/provider olaylarını 24 saat boyunca idempotent olarak yeniden dener. Süre dolarsa ilgili sipariş `FAILED` olur ve log'a `DEAD_LETTER` yazılır. Production log alarmı bu ifadeyi izlemelidir. Operatör Stripe PaymentIntent, eSIM Access `transactionId`/`orderNo` ve DB siparişini karşılaştırmalı; hizmet verilmediyse Stripe Dashboard/API üzerinden tam iade yapmalı, hizmet verildiyse provider sonucunu DB ile uzlaştırmalıdır. Bilinmeyen provider sonucunda körlemesine otomatik iade yapılmaz; bu, hem ücretsiz eSIM hem de çift maliyet riskini önler.

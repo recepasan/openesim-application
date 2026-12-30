@@ -15,10 +15,9 @@ and [esimcard.com](https://esimcard.com) (unlimited tiers).
 > 🇹🇷 Türkçe kurulum/dağıtım rehberleri: **[SETUP.md](./SETUP.md)** ve
 > **[DEPLOY.md](./DEPLOY.md)**.
 
-> ⚠️ **Status:** browsing, theming and catalog aggregation work end-to-end.
-> The **purchase → provisioning flow (Stripe checkout → eSIM allocation) has
-> not been tested end-to-end yet** — treat it as work-in-progress and verify
-> with Stripe test mode before relying on it.
+> Local tests cover checkout, signed notifications, fulfillment, usage,
+> top-ups and refunds with simulated providers. Live carrier activation and
+> the native Stripe Payment Sheet still require separate device testing.
 
 ## Screenshots
 
@@ -81,17 +80,44 @@ with automatic HTTPS — `cp Caddyfile.example Caddyfile` first).
 
 ## Order tracking and testing
 
-Open **My eSIMs → My orders** to review a purchase.
+Open **My eSIMs → My orders** to review a purchase. After 90 seconds of
+waiting in checkout the app opens this screen automatically. Recent pending
+orders refresh every 10 seconds while the screen is open, for up to 15 minutes
+from order creation. Use the refresh action for older orders. Leaving the
+payment sheet can leave a payment unconfirmed in the list.
 
-Run `flutter test` in `mobile/` to check the Flutter app with local fixtures.
+Run `npm test -- --runInBand` in `backend/` after generating the Prisma client.
+Run `flutter test` in `mobile/`. The Flutter checkout test substitutes the native
+payment sheet and checks both themes through to the installation screen.
+
+### Backend checkout integration test
+
+Use Node 24.15+, PostgreSQL and a local `redis-server` executable. Create a
+dedicated local database named `esim_e2e` with permission to create schemas.
+Set `E2E_DATABASE_URL` to its PostgreSQL URL on `127.0.0.1` without query
+parameters. From `backend/`, run `npm run test:e2e`. Each run migrates a new
+temporary schema, starts a private Redis process, sends HTTP requests through
+Nest and its queue workers, then removes its own schema and stops Redis.
+
+By default the Stripe SDK talks to a local HTTP fixture. To use Stripe's test
+API, install the Stripe CLI and supply a test-only key as `E2E_STRIPE_KEY` in
+the process environment. Run `npm run test:e2e -- --stripe`. This creates
+test-mode customers, four simulated payments and a refund. The runner waits
+for Stripe CLI to forward signed events for these payment IDs. Missing test
+credentials stop this mode. Both modes use local eSIM fixtures with synthetic
+installation codes. Stripe test keys only permit checkout with loopback
+reseller URLs to protect the provider balance.
 
 ## Architecture notes
 
 - **Secret isolation** — `RT-AccessCode` (eSIM Access) and the esimcard token
   live only in backend env; never sent to the mobile client.
-- **Idempotency** — each order gets a server-generated `transactionId` (UUIDv4)
-  persisted before payment; a replayed Stripe webhook re-uses it so the
-  provider treats retries as the same request.
+- **Idempotency** — eSIM Access retries reuse the order's `transactionId`.
+  eSIMCard purchases use a persistent one-time claim. The worker only
+  assigns an eSIM with a confirmed provider ID. If a purchase times out
+  without an ID, review the supplier record before taking further action.
+  Unresolved eSIMCard purchases are flagged for manual review after 24 hours.
+  Never repeat a purchase solely because a profile is missing.
 - **Webhook dedup** — `webhook_events.notifyId UNIQUE` drops duplicate
   deliveries from both Stripe and the provider.
 - **Rate limiting** — eSIM Access caps at 8 req/sec; a token-bucket guard in

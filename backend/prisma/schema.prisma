@@ -43,12 +43,12 @@ model RefreshToken {
 }
 
 model EmailVerificationToken {
-  id        String   @id @default(uuid())
-  userId    String
-  tokenHash String   @unique
-  expiresAt DateTime
+  id         String    @id @default(uuid())
+  userId     String
+  tokenHash  String    @unique
+  expiresAt  DateTime
   consumedAt DateTime?
-  createdAt DateTime @default(now())
+  createdAt  DateTime  @default(now())
 }
 
 model PasswordResetToken {
@@ -64,7 +64,7 @@ model Device {
   id        String   @id @default(uuid())
   userId    String
   fcmToken  String   @unique
-  platform  String   // "ios" | "android"
+  platform  String // "ios" | "android"
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -75,45 +75,56 @@ model Device {
 
 // ===== Orders & payments =====
 
+enum Provider {
+  ESIMACCESS
+  ESIMCARD
+}
+
 enum OrderStatus {
-  CREATED       // user submitted; awaiting Stripe payment confirmation
-  PAID          // Stripe payment_intent.succeeded received
-  PROVISIONED   // eSIM allocated by provider, ICCID stored
+  CREATED // user submitted; awaiting Stripe payment confirmation
+  PAID // Stripe payment_intent.succeeded received
+  PROVISIONED // eSIM allocated by provider, ICCID stored
   FAILED
   REFUNDED
 }
 
 model Order {
-  id                    String      @id @default(uuid())
-  userId                String
-  transactionId         String      @unique // UUIDv4, eSIM Access idempotency key
-  providerOrderNo       String?     // returned by eSIM Access (e.g. B26042217160011)
-  stripePaymentIntentId String?     @unique
-  amountCents           Int
-  currency              String      @default("usd")
-  status                OrderStatus @default(CREATED)
-  createdAt             DateTime    @default(now())
-  paidAt                DateTime?
-  provisionedAt         DateTime?
-  failedReason          String?
+  id                       String      @id @default(uuid())
+  userId                   String
+  transactionId            String      @unique // UUIDv4; eSIM Access idempotency key and internal correlation id
+  provider                 Provider    @default(ESIMACCESS)
+  providerOrderNo          String?
+  providerStatus           String?
+  providerRequestStartedAt DateTime?
+  providerPayload          Json?
+  stripePaymentIntentId    String?     @unique
+  amountCents              Int
+  currency                 String      @default("usd")
+  status                   OrderStatus @default(CREATED)
+  createdAt                DateTime    @default(now())
+  paidAt                   DateTime?
+  provisionedAt            DateTime?
+  failedReason             String?
 
   user  User        @relation(fields: [userId], references: [id])
   items OrderItem[]
   esims Esim[]
 
   @@index([userId])
-  @@index([providerOrderNo])
+  @@index([provider, providerOrderNo])
+  @@index([provider, providerStatus])
 }
 
 model OrderItem {
-  id             String  @id @default(uuid())
+  id             String   @id @default(uuid())
   orderId        String
+  provider       Provider @default(ESIMACCESS)
   packageCode    String
   slug           String?
   packageName    String
-  count          Int     @default(1)
+  count          Int      @default(1)
   unitPriceCents Int
-  periodNum      Int?    // for day-pass plans
+  periodNum      Int? // for day-pass plans
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -126,18 +137,20 @@ model Esim {
   id              String    @id @default(uuid())
   userId          String
   orderId         String
+  provider        Provider  @default(ESIMACCESS)
+  providerEsimId  String?
   iccid           String    @unique
   esimTranNo      String    @unique
-  activationCode  String    // "LPA:1$smdp$matchingId"
+  activationCode  String // "LPA:1$smdp$matchingId"
   qrCodeUrl       String
   shortUrl        String?
-  esimStatus      String    // IN_USE, USED_UP, USED_EXPIRED, UNUSED_EXPIRED, CANCEL, REVOKED, SUSPENDED, GOT_RESOURCE
-  smdpStatus      String    // RELEASED, DOWNLOAD, INSTALLATION, ENABLED, DISABLED, DELETED
-  totalVolume     BigInt    // bytes
+  esimStatus      String // IN_USE, USED_UP, USED_EXPIRED, UNUSED_EXPIRED, CANCEL, REVOKED, SUSPENDED, GOT_RESOURCE
+  smdpStatus      String // RELEASED, DOWNLOAD, INSTALLATION, ENABLED, DISABLED, DELETED
+  totalVolume     BigInt // bytes
   orderUsage      BigInt    @default(0)
   remainVolume    BigInt?
   totalDuration   Int?
-  durationUnit    String?   // "DAY"
+  durationUnit    String? // "DAY"
   expiredTime     DateTime?
   apn             String?
   packageListJson Json?
@@ -149,6 +162,7 @@ model Esim {
   order  Order   @relation(fields: [orderId], references: [id])
   topUps TopUp[]
 
+  @@unique([provider, providerEsimId])
   @@index([userId])
   @@index([orderId])
   @@index([esimStatus])
@@ -167,6 +181,7 @@ enum TopUpStatus {
 model TopUp {
   id                    String      @id @default(uuid())
   esimId                String
+  provider              Provider    @default(ESIMACCESS)
   transactionId         String      @unique
   providerOrderNo       String?
   stripePaymentIntentId String?     @unique
@@ -189,7 +204,7 @@ model TopUp {
 
 model WebhookEvent {
   id          String    @id @default(uuid())
-  source      String    // "esimaccess" | "stripe"
+  source      String // "esimaccess" | "stripe"
   notifyId    String    @unique // eSIM Access notifyId / Stripe event id
   notifyType  String
   payload     Json

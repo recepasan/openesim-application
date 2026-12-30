@@ -18,8 +18,7 @@ class EsimApp extends ConsumerWidget {
         // Resolve effective brightness for the dynamic AppColors palette so
         // static getters return matching values. `ThemeMode.system` defers
         // to the platform setting.
-        final platformBrightness =
-            MediaQuery.platformBrightnessOf(context);
+        final platformBrightness = MediaQuery.platformBrightnessOf(context);
         final effective = switch (mode) {
           ThemeMode.dark => Brightness.dark,
           ThemeMode.light => Brightness.light,

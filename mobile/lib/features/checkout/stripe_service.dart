@@ -1,6 +1,11 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
 
 import '../../data/models.dart';
+
+final stripePaymentServiceProvider = Provider<StripePaymentService>(
+  (_) => StripePaymentService(),
+);
 
 /// Thin wrapper around flutter_stripe's Payment Sheet flow.
 ///

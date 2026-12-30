@@ -6,7 +6,8 @@ import 'package:url_launcher/url_launcher.dart';
 /// LPA activation codes look like:
 ///   "LPA:1$smdp.example.com$ABC123MATCHING"
 class LpaCode {
-  LpaCode({required this.smdpAddress, required this.matchingId, required this.raw});
+  LpaCode(
+      {required this.smdpAddress, required this.matchingId, required this.raw});
 
   /// SM-DP+ server address (e.g. "smdp.example.com").
   final String smdpAddress;
@@ -46,7 +47,8 @@ class InstallActions {
   /// the request; callers should fall back to QR if false.
   static Future<bool> tryOneTap(LpaCode lpa) async {
     if (Platform.isIOS) {
-      return launchUrl(iosUniversalLink(lpa), mode: LaunchMode.externalApplication);
+      return launchUrl(iosUniversalLink(lpa),
+          mode: LaunchMode.externalApplication);
     }
     // Android: deep-link to the system eSIM settings; not a true one-tap but
     // it gets the user one screen closer than a fully manual flow.

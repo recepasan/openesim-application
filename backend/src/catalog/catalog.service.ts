@@ -159,11 +159,11 @@ export class CatalogService {
       const hit = list.find((p) => p.slug === slug || p.packageCode === slug);
       if (hit) return hit;
     }
-    // Second provider: esimcard slugs are upstream UUIDs and won't be in any
-    // eSIM Access cache. Try the esimcard catalog before falling back to a
-    // cold upstream call (which would 502 on a UUID).
-    const fromEsimcard = await this.esimcard.findBySlug(slug);
-    if (fromEsimcard) return fromEsimcard;
+    // eSIMCard detail lookups normally hit the country cache warmed by the
+    // catalog request immediately before navigation.
+    const esimcardHit = await this.esimcard.findBySlug(slug);
+    if (esimcardHit) return esimcardHit;
+
     // Cold path: ask eSIM Access with the slug filter (small response).
     const fresh = await this.listPackages({ slug });
     return fresh.find((p) => p.slug === slug || p.packageCode === slug) ?? null;

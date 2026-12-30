@@ -315,6 +315,23 @@ cd ..
 
 ## 8) Uçtan uca test akışı
 
+### Otomatik ödeme ve teslimat testi
+
+Node 24.15 veya üzeri, PostgreSQL ve `redis-server` gerekir. Yerel PostgreSQL'de
+`esim_e2e` veritabanını oluşturun. `E2E_DATABASE_URL` ortam değişkenine
+`127.0.0.1` adresli, sorgu parametresi içermeyen bağlantı adresini verin.
+Test kendi şemasını oluşturup kaldırır ve geçici bir Redis süreci kullanır.
+
+- `backend/` dizininde `npm run test:e2e` yerel ödeme ve eSIM servisleriyle çalışır.
+- Stripe test hesabına bağlanmak için Stripe CLI kurulu olmalı. Test anahtarını
+  `E2E_STRIPE_KEY` ortam değişkenine güvenli şekilde tanımlayıp
+  `npm run test:e2e -- --stripe` çalıştırın. Dört test ödemesi ve bir iade
+  oluşturulur. Test, ödeme bildirimlerini Stripe CLI üzerinden bekler.
+- Her iki yöntemde de eSIM profilleri örnektir. Cihaza yüklenemezler.
+  Test anahtarı kullanıldığında uygulama yalnızca yerel sağlayıcı adresleriyle
+  sipariş ve ek paket oluşturur. Gerçek sağlayıcı adreslerinde katalog okumak
+  mümkündür. Satın alma isteği HTTP 503 döndürür.
+
 ### 8.1 Mobil çalıştırma
 
 **Android emülatör** (host backend'e `10.0.2.2` ile erişir):
@@ -336,7 +353,11 @@ flutter run -d ios \
 
 > Public webhook URL ile test ediyorsanız mobil app `API_BASE_URL` olarak da ngrok URL'sini kullanabilir; HTTPS olduğu için tercih edilir.
 
-### 8.2 Akış
+### 8.2 Mobil test akışı
+
+Bu akış için ayrı çalışan yerel sağlayıcı simülatörleri ve uygulamaya
+yönlendirilmiş Stripe test bildirimleri gerekir. Otomatik testin geçici
+sunucuları test bitince kapanır.
 
 1. App açılır → giriş ekranı → **Kayıt ol**.
 2. Email + 8+ karakter parola → ana sayfada ülke listesi (regions cache'i ile).
@@ -348,15 +369,8 @@ flutter run -d ios \
    - Tedarikçi → `ORDER_STATUS=GOT_RESOURCE` webhook'u → backend `queryEsim` → ICCID + LPA + QR DB'ye yazılır
    - 30–60sn içinde ekran otomatik eSIM detayına geçer
 7. **eSIM detayında:** QR kod görünür, **Tek tıkla yükle** butonu (iOS 17.4+) veya manuel kurulum bilgileri.
-8. eSIM'i fiziksel cihazda kurmadan **iptal etmek için**:
-
-   ```powershell
-   curl -X POST http://localhost:3000/admin/esim/cancel `
-        -H "Authorization: Bearer <JWT>" `
-        -d '{"esimTranNo":"..."}'
-   ```
-
-   > Admin endpoint'i henüz yok; F6 için planlanmıştı. Şimdilik Prisma Studio'dan `Esim` satırını silebilir veya doğrudan tedarikçi konsolundan iptal edebilirsiniz: https://console.esimaccess.com/order-management
+8. Gerçek bir sağlayıcı siparişi için iptal işlemini sağlayıcı panelinden
+   kontrol edin. Yerel kaydı silmek sağlayıcıdaki siparişi iptal etmez.
 
 ### 8.3 Webhook akışını doğrulama
 
